@@ -1,4 +1,4 @@
-:root{--ol:#17b24f;--ol2:#0f8f3e;--ol3:#17b24f;--gold:#f37041;--gold2:#f9c9b6;--sand:#f2f2f2;--paper:#fafafa;--card:#fff;--tx:#4f4f4f;--mu:#6f6f70;--bd:#dcdcdd;--red:#b3402f;--ok:#0f8f3e;--blue:#2a5a8c;--sh:0 1px 2px rgba(79,79,79,.06),0 8px 24px -12px rgba(79,79,79,.18);--r:18px}
+:root{--ol:#0f7a3a;--ol2:#0b6430;--ol3:#0f7a3a;--gold:#f37041;--gold2:#f9c9b6;--sand:#f2f2f2;--paper:#fafafa;--card:#fff;--tx:#4f4f4f;--mu:#6f6f70;--bd:#dcdcdd;--red:#b3402f;--ok:#0f8f3e;--blue:#2a5a8c;--sh:0 1px 2px rgba(79,79,79,.06),0 8px 24px -12px rgba(79,79,79,.18);--r:18px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth}
 body{margin:0;font-family:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;background:var(--sand);color:var(--tx);line-height:1.75;font-size:15.5px}

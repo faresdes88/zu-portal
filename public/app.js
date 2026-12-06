@@ -51,7 +51,7 @@ function shell(html, route) {
   <nav class="dt">${L.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>
   <div class="hb"><a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="الهيئة الطلابية">${ico('shield')}</a></div></div></header>
   ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق.</div>` : ''}<main>${html}<p class="fnote">منصة الهيئة الطلابية – جامعة الزيتونة الدولية. منصة طلابية، لا تمثّل إدارة الجامعة.</p></main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
-  document.querySelector('meta[name=theme-color]').content = '#17b24f';
+  document.querySelector('meta[name=theme-color]').content = '#0f7a3a';
 }
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'سهر الليل' : h < 12 ? 'صباح الخير' : h < 17 ? 'نهارك سعيد' : h < 21 ? 'مساء الخير' : 'ليلة هادئة'; };
 const countUp = (el, to) => { const t0 = performance.now(); const f = t => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
@@ -241,7 +241,7 @@ async function aEvents() {
 function agenda(ev) {
   const s = new Date(); s.setHours(0, 0, 0, 0); const e2 = new Date(s); e2.setDate(e2.getDate() + 7); const list = ev.filter(e => e.status !== 'cancelled' && new Date(e.start_time) >= s && new Date(e.start_time) < e2);
   const W = 1080, H = Math.max(1350, 330 + list.length * 150 + 120), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.direction = 'rtl'; g.textAlign = 'right';
-  g.fillStyle = '#17b24f'; g.fillRect(0, 0, W, H); g.fillStyle = '#f37041'; g.fillRect(0, 0, W, 14); g.fillStyle = '#fff'; g.font = 'bold 70px Tahoma,sans-serif'; g.fillText('أجندة الأسبوع', W - 70, 150); g.fillStyle = '#f37041'; g.font = '34px Tahoma,sans-serif'; g.fillText(`${s.getDate()} ${MONTHS[s.getMonth()]} - ${new Date(e2 - 864e5).getDate()} ${MONTHS[new Date(e2 - 864e5).getMonth()]}`, W - 70, 215);
+  g.fillStyle = '#0f7a3a'; g.fillRect(0, 0, W, H); g.fillStyle = '#f37041'; g.fillRect(0, 0, W, 14); g.fillStyle = '#fff'; g.font = 'bold 70px Tahoma,sans-serif'; g.fillText('أجندة الأسبوع', W - 70, 150); g.fillStyle = '#f37041'; g.font = '34px Tahoma,sans-serif'; g.fillText(`${s.getDate()} ${MONTHS[s.getMonth()]} - ${new Date(e2 - 864e5).getDate()} ${MONTHS[new Date(e2 - 864e5).getMonth()]}`, W - 70, 215);
   list.forEach((e, i) => { const y = 270 + i * 150; g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(60, y, W - 120, 130); g.fillStyle = '#f37041'; g.fillRect(W - 66, y, 6, 130); g.fillStyle = '#fff'; g.font = 'bold 38px Tahoma,sans-serif'; g.fillText(e.title.slice(0, 34), W - 90, y + 52); g.fillStyle = '#cdeedb'; g.font = '28px Tahoma,sans-serif'; g.fillText(`${fmtD(e.start_time)} · ${fmtT(e.start_time)} · ${e.location}`.slice(0, 60), W - 90, y + 100); });
   if (!list.length) { g.fillStyle = '#cdeedb'; g.font = '36px Tahoma'; g.fillText('لا فعاليات هذا الأسبوع', W - 90, 330); }
   g.fillStyle = '#f37041'; g.font = '28px Tahoma'; g.textAlign = 'center'; g.fillText('الهيئة الطلابية · جامعة الزيتونة الدولية', W / 2, H - 50);
