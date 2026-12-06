@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: zu-portal
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.mjs
+    healthCheckPath: /api/meta
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: SECURE
+        value: "1"
+      - key: DATA_DIR
+        value: /tmp/zu-data
+      - key: ADMIN_PASSWORD
+        generateValue: true

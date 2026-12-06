@@ -1,0 +1,19 @@
+{
+ "name": "zu-portal",
+ "version": "1.0.0",
+ "description": "",
+ "main": "index.js",
+ "scripts": {
+  "start": "node server.mjs"
+ },
+ "keywords": [],
+ "author": "",
+ "license": "ISC",
+ "dependencies": {
+  "qrcode-generator": "^2.0.4"
+ },
+ "engines": {
+  "node": ">=22.5"
+ },
+ "type": "module"
+}
