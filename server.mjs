@@ -97,7 +97,7 @@ const notify = async text => { const tk = process.env.TG_TOKEN, ch = process.env
 const ip = req => (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
 const icsDate = s => new Date(s).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
 const icsEsc = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
-const mime = { '.ttf': 'font/ttf', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const mime = { '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const publicTicket = t => ({ ticket_number: t.ticket_number, category: t.category, faculty: t.faculty, status: t.status, official_reply: t.status === 'new' || t.status === 'in_review' || t.status === 'forwarded' ? (t.official_reply || null) : t.official_reply, created_at: t.created_at, updated_at: t.updated_at });
 
 // ---------- api ----------
