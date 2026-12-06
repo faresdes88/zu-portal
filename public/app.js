@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const ST = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded: 'تم التحويل للعمادة', resolved: 'تم الرد', published_faq: 'منشورة في الأسئلة الشائعة' };
+const ST = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded: 'حوّلتها الهيئة للعمادة', resolved: 'تم الرد', published_faq: 'منشورة في الأسئلة الشائعة' };
 const RST = { pending: 'قيد الانتظار', approved: 'موافق عليه', assigned: 'تم التكليف', completed: 'تمت التغطية' };
 const ESTAT = { upcoming: 'قادمة', ongoing: 'جارية', completed: 'انتهت', cancelled: 'ملغاة' };
 const ROLE = { super_admin: 'مدير', media_editor: 'محرر إعلامي', coordinator: 'منسق' };
@@ -41,17 +41,17 @@ const IC = {
 const ico = (n, s) => `<svg class="i" viewBox="0 0 24 24"${s ? ` style="width:${s}px;height:${s}px"` : ''}>${IC[n] || ''}</svg>`;
 const COVI = { 'تصوير فوتوغرافي': 'cam', 'فيديو ريلز': 'film', 'خبر صحفي': 'news', 'تصميم بوستر': 'brush' };
 const covChip = c => `<span>${ico(COVI[c] || 'star', 15)}${esc(c)}</span>`;
-const LOGO = () => meta.logo || '/icon.svg';
+const LOGO = () => meta.logo || '/logo.png';
 
 function shell(html, route) {
   const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/calendar', 'الرزنامة', 'cal'], ['#/request', 'التغطية', 'cam'], ['#/about', 'عن المنصة', 'info']];
   const B = [L[0], L[1], L[3], L[4], L[2]];
-  const adm = ['#/admin', meta.me ? 'لوحة المكتب' : 'دخول المكتب', 'shield'];
-  $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>بوابة الزيتونة</b><small>صوت الطالب · فعاليات · تغطية</small></div></a>
+  const adm = ['#/admin', meta.me ? 'لوحة الهيئة' : 'دخول الهيئة', 'shield'];
+  $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>الهيئة الطلابية</b><small>جامعة الزيتونة الدولية</small></div></a>
   <nav class="dt">${L.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>
-  <div class="hb"><a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="المكتب">${ico('shield')}</a></div></div></header>
-  ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق الرسمي.</div>` : ''}<main>${html}</main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
-  document.querySelector('meta[name=theme-color]').content = '#143d2e';
+  <div class="hb"><a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="الهيئة الطلابية">${ico('shield')}</a></div></div></header>
+  ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق.</div>` : ''}<main>${html}<p class="fnote">منصة الهيئة الطلابية – جامعة الزيتونة الدولية. منصة طلابية، لا تمثّل إدارة الجامعة.</p></main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
+  document.querySelector('meta[name=theme-color]').content = '#17b24f';
 }
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'سهر الليل' : h < 12 ? 'صباح الخير' : h < 17 ? 'نهارك سعيد' : h < 21 ? 'مساء الخير' : 'ليلة هادئة'; };
 const countUp = (el, to) => { const t0 = performance.now(); const f = t => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
@@ -64,21 +64,21 @@ async function home() {
   const ev = evAll.filter(e => e.status !== 'cancelled' && new Date(e.end_time) >= new Date());
   const nx = ev[0], strip = ev.slice(0, 8), upcCov = cov.items.filter(i => i.status !== 'completed' && new Date(i.event_date) >= new Date()).slice(-3).reverse();
   const hints = ['كشف علامات', 'تسجيل المواد', 'الدوام', 'مكتبة'];
-  shell(`<section class="hero"><div class="hi">${ico('star', 16)} ${greet()}</div><h1>بوابة طلاب جامعة الزيتونة</h1>
-    <p>صوتك يوصل بدون ما تعرّف عن نفسك، وفعاليات الجامعة بمكان واحد، وتغطيتك الإعلامية بطلب واحد.</p>
+  shell(`<section class="hero"><img class="hl" src="${esc(LOGO())}" alt="شعار الهيئة الطلابية"><div class="hi">${ico('star', 16)} ${greet()}</div><h1>بوابة الهيئة الطلابية</h1>
+    <p>صوتك يوصل للهيئة الطلابية بدون ما تعرّف عن نفسك، وفعاليات الجامعة بمكان واحد، وتغطيتك الإعلامية بطلب واحد.</p>
     <div class="ask"><input id="ask" placeholder="اسأل أي شيء: كشف علامات، تسجيل، فعالية..." autocomplete="off"><button aria-label="بحث">${ico('search')}</button></div>
     <div class="chips">${hints.map(h => `<button data-h="${h}">${h}</button>`).join('')}<a href="#/about">شو فائدة المنصة؟</a></div><div id="ans"></div></section>
   <div class="nxt">${nx ? `<div class="cd"><small>${ico('clock', 15)} الفعالية القادمة · ${dayLabel(nx.start_time)}</small><h3>${esc(nx.title)}</h3><div class="meta">${ico('pin', 14)} ${esc(nx.location || '')} · ${fmtD(nx.start_time)} ${fmtT(nx.start_time)}</div>
     <div class="tm" id="tm"><div><b>0</b><span>ثانية</span></div><div><b>0</b><span>دقيقة</span></div><div><b>0</b><span>ساعة</span></div><div><b>0</b><span>يوم</span></div></div>
     <a class="btn sm" style="margin-top:8px" href="/api/events/${nx.id}.ics">${ico('down', 15)} أضفها لتقويمي</a></div>` : `<div class="cd"><small>الفعالية القادمة</small><h3>لا فعاليات مجدولة</h3><div class="meta">تابع الرزنامة قريباً.</div></div>`}
-    <div class="pulse"><div><b data-n="${pulse.tickets}">0</b><span>رسالة وصلت للمكتب</span></div><div><b data-n="${pulse.answered}">0</b><span>تم الرد عليها</span></div><div><b data-n="${pulse.events}">0</b><span>فعالية قادمة</span></div><div><b data-n="${pulse.covered}">0</b><span>فعالية تمت تغطيتها</span></div></div></div>
+    <div class="pulse"><div><b data-n="${pulse.tickets}">0</b><span>رسالة وصلت للهيئة</span></div><div><b data-n="${pulse.answered}">0</b><span>تم الرد عليها</span></div><div><b data-n="${pulse.events}">0</b><span>فعالية قادمة</span></div><div><b data-n="${pulse.covered}">0</b><span>فعالية تمت تغطيتها</span></div></div></div>
   <h2>${ico('cal')} هذا الأسبوع في الجامعة <small><a href="#/calendar">كل الرزنامة</a></small></h2>
   <div class="strip">${strip.map(e => { const d = new Date(e.start_time); return `<a class="sc" href="#/calendar"><div class="dd"><div class="date"><b>${d.getDate()}</b><small>${MONTHS[d.getMonth()]}</small></div><div><b>${esc(e.title)}</b><div class="meta">${dayLabel(e.start_time)} · ${fmtT(e.start_time)}</div></div></div><div class="meta">${ico('pin', 14)} ${esc(e.location || '')}</div><p>${esc(e.description || '')}</p></a>`; }).join('') || '<div class="empty" style="flex:1">لا فعاليات قادمة حالياً.</div>'}</div>
-  ${faqs.length ? `<h2>${ico('chat')} آخر ما أجابت عليه الجامعة <small><a href="#/faq">كل الأسئلة</a></small></h2><div class="strip">${faqs.slice(0, 6).map(x => `<a class="sc qa" href="#/faq"><b>${esc(x.question)}</b><p>${esc(x.answer)}</p></a>`).join('')}</div>` : ''}
+  ${faqs.length ? `<h2>${ico('chat')} آخر ما أجابت عليه الهيئة <small><a href="#/faq">كل الأسئلة</a></small></h2><div class="strip">${faqs.slice(0, 6).map(x => `<a class="sc qa" href="#/faq"><b>${esc(x.question)}</b><p>${esc(x.answer)}</p></a>`).join('')}</div>` : ''}
   ${upcCov.length ? `<h2>${ico('cam')} المكتب الإعلامي يغطي قريباً <small><a href="#/request">لوحة التغطية</a></small></h2><div class="strip">${upcCov.map(i => `<a class="sc" href="#/request"><b>${esc(i.event_name)}</b><div class="meta">${esc(i.organizer)} · ${dayLabel(i.event_date)}</div><div class="tp" style="margin-top:8px">${i.types.map(covChip).join('')}</div></a>`).join('')}</div>` : ''}
   <h2>ماذا تريد أن تفعل؟</h2><div class="grid">
   <a class="tile" href="#/voice"><div class="ic">${ico('voice')}</div><b>صوت الطالب</b><span>استفسار أو اقتراح أو شكوى بدون كشف هويتك، وتتابعها برقم التذكرة.</span></a>
-  <a class="tile" href="#/faq"><div class="ic">${ico('chat')}</div><b>أنت تسأل والجامعة تجيب</b><span>أرشيف الأسئلة والردود الرسمية.</span></a>
+  <a class="tile" href="#/faq"><div class="ic">${ico('chat')}</div><b>أنت تسأل والهيئة تجيب</b><span>أرشيف الأسئلة وردود الهيئة الطلابية.</span></a>
   <a class="tile" href="#/calendar"><div class="ic">${ico('cal')}</div><b>رزنامة الفعاليات</b><span>اعرف ما يجري وأضفه لتقويم هاتفك.</span></a>
   <a class="tile" href="#/request"><div class="ic">${ico('cam')}</div><b>طلب تغطية إعلامية</b><span>للكليات والنوادي: تصوير، ريلز، خبر، بوستر.</span></a></div>
   <p class="tg" style="margin-top:18px"><a href="#" id="inst">تثبيت التطبيق على الهاتف</a></p>`, '#/');
@@ -87,8 +87,8 @@ async function home() {
   const doAsk = async q => {
     q = q.trim(); const box = $('#ans'); if (q.length < 2) { box.innerHTML = ''; return; }
     const [f, e] = await Promise.all([api('/api/faq?q=' + encodeURIComponent(q)), Promise.resolve(evAll.filter(x => (x.title + x.description + x.location + x.organizer).includes(q)))]);
-    const items = [...f.slice(0, 3).map(x => `<a href="#/faq"><small>${ico('chat', 14)} جواب رسمي</small><b>${esc(x.question)}</b><span class="tg">${esc(x.answer.slice(0, 110))}…</span></a>`), ...e.slice(0, 2).map(x => `<a href="#/calendar"><small>${ico('cal', 14)} فعالية · ${dayLabel(x.start_time)}</small><b>${esc(x.title)}</b></a>`)];
-    box.innerHTML = `<div class="ans">${items.join('') || `<a href="#/voice"><small>${ico('voice', 14)} ما لقينا جواب جاهز</small><b>أرسل سؤالك للمكتب بدون ما تعرّف عن نفسك ←</b></a>`}</div>`;
+    const items = [...f.slice(0, 3).map(x => `<a href="#/faq"><small>${ico('chat', 14)} جواب الهيئة</small><b>${esc(x.question)}</b><span class="tg">${esc(x.answer.slice(0, 110))}…</span></a>`), ...e.slice(0, 2).map(x => `<a href="#/calendar"><small>${ico('cal', 14)} فعالية · ${dayLabel(x.start_time)}</small><b>${esc(x.title)}</b></a>`)];
+    box.innerHTML = `<div class="ans">${items.join('') || `<a href="#/voice"><small>${ico('voice', 14)} ما لقينا جواب جاهز</small><b>أرسل سؤالك للهيئة بدون ما تعرّف عن نفسك ←</b></a>`}</div>`;
   };
   let tmo; $('#ask').oninput = e => { clearTimeout(tmo); tmo = setTimeout(() => doAsk(e.target.value), 250); };
   document.querySelectorAll('.chips button').forEach(b => b.onclick = () => { $('#ask').value = b.dataset.h; doAsk(b.dataset.h); });
@@ -108,7 +108,7 @@ async function request() {
     <div class="cv">${list.map(i => { const d = new Date(i.event_date); return `<div class="cvc"><div class="top"><div class="date"><b>${d.getDate()}</b><small>${MONTHS[d.getMonth()]}</small></div><div style="flex:1"><h3>${esc(i.event_name)}</h3><div class="meta">${esc(i.organizer)} · ${ico('pin', 13)} ${esc(i.location || '')}</div></div></div>
     <div class="tp">${i.types.map(covChip).join('')}</div><div class="pipe">${[1, 2, 3].map(n => `<i class="${n <= st[i.status] ? 'd' : ''}"></i>`).join('')}</div>
     <div class="who"><span class="badge ${i.status}">${RST[i.status]}</span>${i.member ? `<span class="av">${esc(i.member[0])}</span>المكلّف: ${esc(i.member)}` : '<span>بانتظار تكليف مصوّر/محرر</span>'}</div></div>`; }).join('') || '<div class="empty" style="grid-column:1/-1">لا شيء هنا بعد.</div>'}</div>
-    <h2>كيف يعمل الطلب؟</h2><div class="rules"><div><b>قدّم الطلب</b><span>اسم الفعالية والموعد ونوع التغطية.</span></div><div><b>موافقة المكتب</b><span>يراجع المكتب الإعلامي الطلب خلال يومين.</span></div><div><b>تكليف فريق</b><span>يُكلَّف مصوّر أو محرر ويتواصل معك.</span></div><div><b>تُنشر التغطية</b><span>صور وفيديو وخبر على صفحات الجامعة.</span></div></div>
+    <h2>كيف يعمل الطلب؟</h2><div class="rules"><div><b>قدّم الطلب</b><span>اسم الفعالية والموعد ونوع التغطية.</span></div><div><b>موافقة الهيئة</b><span>يراجع المكتب الإعلامي في الهيئة الطلابية الطلب خلال يومين.</span></div><div><b>تكليف فريق</b><span>يُكلَّف مصوّر أو محرر ويتواصل معك.</span></div><div><b>تُنشر التغطية</b><span>صور وفيديو وخبر على صفحات الهيئة الطلابية.</span></div></div>
     <div style="text-align:center;margin-top:22px"><button class="btn gold" data-t="new">${ico('plus')} قدّم طلب تغطية</button></div>`;
   } else if (tab === 'new') {
     body = `<div class="alert72"><b>72</b><span>ساعة على الأقل بين تقديم الطلب وموعد الفعالية. الطلبات الأقرب لا تُقبل.</span></div>
@@ -117,7 +117,7 @@ async function request() {
   <div id="warn" class="tg"></div><label>نوع التغطية</label><div class="chk">${meta.coverage.map(c => `<label><input type="checkbox" name="cov" value="${esc(c)}">${ico(COVI[c] || 'star', 16)} ${esc(c)}</label>`).join('')}</div>
   <label>ملاحظات</label><textarea name="notes" maxlength="1000" style="min-height:80px"></textarea><input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:14px">إرسال الطلب</button></form>`;
   } else body = `<div class="card"><b>أدخل رقم المتابعة</b><div class="row" style="margin-top:8px"><input id="tn" placeholder="MR-XXXXXX" dir="ltr"><button class="btn alt" id="tb" style="flex:0">تحقق</button></div><div id="rs"></div></div>`;
-  shell(`<h1>التغطية الإعلامية</h1><p class="sub">شاهد ما يغطيه المكتب الإعلامي، أو اطلب تغطية لفعاليتك.</p>${tabs}${body}`, '#/request');
+  shell(`<h1>التغطية الإعلامية</h1><p class="sub">شاهد ما يغطيه المكتب الإعلامي في الهيئة، أو اطلب تغطية لفعاليتك.</p>${tabs}${body}`, '#/request');
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { request.tab = b.dataset.t; request(); });
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { request.f = b.dataset.f; request(); });
   if (tab === 'new') { const f = $('#f'); f.event_date.oninput = () => { const h = (new Date(f.event_date.value) - Date.now()) / 36e5; $('#warn').textContent = h < 72 ? `الموعد بعد ${Math.max(0, Math.floor(h))} ساعة فقط، لا يقبل الطلب` : ''; };
@@ -126,15 +126,15 @@ async function request() {
 }
 
 function about() {
-  const B = [['voice', 'صوتك بدون خوف', 'ترسل استفساراً أو اقتراحاً أو شكوى بدون اسم. تأخذ رقم تذكرة وتتابع الرد بنفسك.'], ['chat', 'أجوبة رسمية مرة وحدة', 'كل سؤال يُجاب عليه ويُنشر (بدون هوية صاحبه)، فما تحتاج تسأل نفس السؤال مرتين.'], ['cal', 'كل الفعاليات بمكان واحد', 'رزنامة الجامعة والكليات والنوادي، مع تذكير وإضافة لتقويم هاتفك بضغطة.'], ['cam', 'تغطية لفعاليتك', 'كلية أو نادي؟ اطلب مصوراً أو محرراً أو بوستراً، وتابع حالة الطلب.']];
-  shell(`<section class="hero"><div class="hi">${ico('info', 16)} عن المنصة</div><h1>ليش بوابة الزيتونة؟</h1><p>مكان واحد يربط الطالب بالجامعة: يسمع صوته، يعرف شو صاير، ويشوف تغطية فعالياته.</p><a class="btn gold" href="#/voice">${ico('voice')} أرسل رسالتك الآن</a></section>
+  const B = [['voice', 'صوتك بدون خوف', 'ترسل استفساراً أو اقتراحاً أو شكوى بدون اسم. تأخذ رقم تذكرة وتتابع الرد بنفسك.'], ['chat', 'أجوبة الهيئة مرة وحدة', 'كل سؤال يُجاب عليه ويُنشر (بدون هوية صاحبه)، فما تحتاج تسأل نفس السؤال مرتين.'], ['cal', 'كل الفعاليات بمكان واحد', 'رزنامة الجامعة والكليات والنوادي، مع تذكير وإضافة لتقويم هاتفك بضغطة.'], ['cam', 'تغطية لفعاليتك', 'كلية أو نادي؟ اطلب مصوراً أو محرراً أو بوستراً، وتابع حالة الطلب.']];
+  shell(`<section class="hero"><div class="hi">${ico('info', 16)} عن المنصة</div><h1>ليش هالبوابة؟</h1><p>منصة تديرها الهيئة الطلابية في جامعة الزيتونة الدولية، مو إدارة الجامعة. مكان واحد يسمع فيه الطالب صوته، يعرف شو صاير، ويشوف تغطية فعالياته.</p><a class="btn gold" href="#/voice">${ico('voice')} أرسل رسالتك الآن</a></section>
   <h2>${ico('star')} شو بتستفيد؟</h2><div class="ab">${B.map(([i, t, d]) => `<div class="tile"><div class="ic">${ico(i)}</div><b>${t}</b><span>${d}</span></div>`).join('')}</div>
   <h2>${ico('check')} كيف تشتغل؟ خطوة بخطوة</h2><div class="card"><div class="tl">
   <div><b>1. اكتب رسالتك</b>اختر النوع والكلية. المنصة تقترح عليك النوع وتدلك إذا السؤال مجاب سابقاً.</div>
   <div><b>2. احفظ رقم التذكرة</b>هو مفتاحك الوحيد. ما نطلب اسمك ولا رقمك.</div>
-  <div><b>3. المكتب الإعلامي يراجع</b>تُحوَّل للعمادة أو الكلية المعنية عند الحاجة.</div>
-  <div><b>4. يصلك الرد الرسمي</b>تتابعه من صفحة التتبّع، وإذا يهم الجميع يُنشر في «أنت تسأل».</div></div></div>
-  <h2>${ico('lock')} وعدنا بخصوصيتك</h2><div class="card"><ul style="margin:0;padding-inline-start:20px"><li>الإرسال مجهول افتراضياً: لا نطلب اسمك ولا حسابك. وسيلة التواصل اختيارية.</li><li>عند الإطلاق الرسمي سنعلن بوضوح من يدير الخادم وقاعدة البيانات ومن يصله تنبيه الرسائل، وما يظهر لكل جهة.</li><li>الأسئلة المنشورة تظهر بدون أي معلومة عن صاحبها.</li><li>الحماية من الإزعاج تعمل تلقائياً بدون جمع هويتك.</li></ul></div>
+  <div><b>3. الهيئة الطلابية تراجع</b>وإذا تطلّب الأمر، تتابعها الهيئة مع العمادة أو الكلية المعنية.</div>
+  <div><b>4. يصلك رد الهيئة</b>تتابعه من صفحة التتبّع، وإذا يهم الجميع يُنشر في «أنت تسأل».</div></div></div>
+  <h2>${ico('lock')} وعدنا بخصوصيتك</h2><div class="card"><ul style="margin:0;padding-inline-start:20px"><li>الإرسال مجهول افتراضياً: لا نطلب اسمك ولا حسابك. وسيلة التواصل اختيارية.</li><li>عند الإطلاق سنعلن بوضوح من يدير الخادم وقاعدة البيانات ومن يصله تنبيه الرسائل، وما يظهر لكل جهة.</li><li>الأسئلة المنشورة تظهر بدون أي معلومة عن صاحبها.</li><li>الحماية من الإزعاج تعمل تلقائياً بدون جمع هويتك.</li></ul></div>
   <h2>${ico('cam')} للكليات والنوادي</h2><div class="card"><p style="margin-top:0">قدّم طلب التغطية قبل فعاليتك بـ <b>72 ساعة</b>، وتابع حالة الطلب (موافقة ثم تكليف ثم تمت التغطية) من لوحة التغطية العامة.</p><a class="btn alt" href="#/request">لوحة التغطية</a></div>
   <h2>أسئلة سريعة</h2>${[['هل يعرف أحد أني أنا صاحب الرسالة؟', 'لا. ما في اسم ولا حساب. فقط رقم التذكرة الذي يظهر لك.'], ['شو لو نسيت رقم التذكرة؟', 'احفظه بصورة أو رسالة لنفسك. بدونه ما في طريقة لربط الرسالة بك، وهذا لحمايتك.'], ['كم يأخذ الرد؟', 'عادة خلال أيام العمل. الحالة تتحدث على صفحة التتبّع: وصلت، قيد المراجعة، تم التحويل، تم الرد.'], ['هل أقدر أثبّت المنصة كتطبيق؟', 'نعم، من «إضافة إلى الشاشة الرئيسية» في المتصفح. تشتغل مثل تطبيق عادي.']].map(([q, a]) => `<details class="card faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}`, '#/about');
 }
@@ -143,12 +143,12 @@ const evCard = e => { const d = new Date(e.start_time); return `<div class="card
 const bindEv = () => {};
 
 function voice() {
-  shell(`<h1>صوت الطالب</h1><p class="sub">رسالتك تصل للمكتب الإعلامي. الإرسال مجهول افتراضياً.</p>
+  shell(`<h1>صوت الطالب</h1><p class="sub">رسالتك تصل للهيئة الطلابية، وليس لإدارة الجامعة. الإرسال مجهول افتراضياً.</p>
   <form class="card" id="f"><div class="row"><div><label>نوع الرسالة</label><select name="category">${Object.entries(meta.categories).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
   <div><label>الكلية</label><select name="faculty">${opts(meta.faculties)}</select></div><div><label>السنة الدراسية</label><select name="academic_year">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></div></div>
   <label>رسالتك</label><textarea name="message" required minlength="10" maxlength="3000" placeholder="اكتب بوضوح ما تريد إيصاله..."></textarea>
   <div class="chk"><label><input type="checkbox" name="anon" checked> إرسال مجهول</label></div>
-  <div id="ci" hidden><label>وسيلة تواصل (اختياري، يراها فريق المكتب الإعلامي في لوحة الإدارة)</label><input name="contact_info" maxlength="120"></div>
+  <div id="ci" hidden><label>وسيلة تواصل (اختياري، يراها فريق الهيئة الطلابية في لوحة الإدارة)</label><input name="contact_info" maxlength="120"></div>
   <input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:12px">إرسال</button></form>
   <div class="card"><b>تتبّع تذكرة</b><div class="row" style="margin-top:6px"><input id="tn" placeholder="مثال: ZU-2026-0004-A1B2" dir="ltr"><button class="btn alt" id="tb" style="flex:0">تتبّع</button></div></div>`, '#/voice');
   const KW = { complaint: ['شكوى', 'مشكلة', 'ظلم', 'سيء', 'تأخر', 'مخالفة', 'إهمال', 'غير عادل'], suggestion: ['اقترح', 'أقترح', 'نقترح', 'أتمنى', 'فكرة', 'ممكن', 'يفضل', 'بدنا'], technical: ['الموقع', 'التطبيق', 'الإنترنت', 'الانترنت', 'حسابي', 'كلمة المرور', 'الدخول', 'المنصة', 'لا يعمل'], inquiry: ['كيف', 'متى', 'أين', 'هل', 'كم', 'شو', 'وين', '؟'] };
@@ -166,12 +166,12 @@ function voice() {
 async function track(n) {
   let body; try { const t = await api('/api/track?n=' + encodeURIComponent(n)); const order = ['new', 'in_review', 'forwarded', 'resolved']; const idx = Math.max(0, order.indexOf(t.status === 'published_faq' ? 'resolved' : t.status));
     body = `<div class="card"><div class="tk">${esc(t.ticket_number)}</div> <span class="badge ${t.status}">${ST[t.status]}</span><div class="meta">${esc(meta.categories[t.category] || '')} · ${esc(t.faculty)} · أُرسلت ${fmtD(t.created_at)}</div>
-    <div class="steps">${['وصلت', 'قيد المراجعة', 'تم التحويل للعمادة', 'تم الرد'].map((s, i) => `<div class="${i <= idx ? 'd' : ''}">${s}</div>`).join('')}</div>${t.official_reply ? `<h2>الرد الرسمي</h2><p style="white-space:pre-wrap">${esc(t.official_reply)}</p>` : '<p class="tg">لم يصدر رد بعد.</p>'}</div>`;
+    <div class="steps">${['وصلت', 'قيد المراجعة', 'حوّلتها الهيئة للعمادة', 'تم الرد'].map((s, i) => `<div class="${i <= idx ? 'd' : ''}">${s}</div>`).join('')}</div>${t.official_reply ? `<h2>رد الهيئة</h2><p style="white-space:pre-wrap">${esc(t.official_reply)}</p>` : '<p class="tg">لم يصدر رد بعد.</p>'}</div>`;
   } catch (e) { body = `<div class="msg err">${esc(e.message)}</div>`; }
   shell(`<h1>تتبّع التذكرة</h1>${body}<a class="btn alt" href="#/voice">رسالة جديدة</a>`, '#/voice');
 }
 async function faq() {
-  shell(`<h1>أنت تسأل والجامعة تجيب</h1><p class="sub">أسئلة وردود رسمية معتمدة.</p><input id="q" placeholder="ابحث في الأسئلة..."><div id="l" style="margin-top:12px"></div>`, '#/faq');
+  shell(`<h1>أنت تسأل والهيئة تجيب</h1><p class="sub">أسئلة وردود من الهيئة الطلابية.</p><input id="q" placeholder="ابحث في الأسئلة..."><div id="l" style="margin-top:12px"></div>`, '#/faq');
   const load = async () => { const r = await api('/api/faq?q=' + encodeURIComponent($('#q').value)); $('#l').innerHTML = r.map(x => `<details class="card faq"><summary>${esc(x.question)}</summary><p>${esc(x.answer)}</p><div class="meta">${esc(x.faculty)} · ${esc(meta.categories[x.category] || '')}</div></details>`).join('') || '<p class="sub">لا نتائج.</p>'; };
   let tm; $('#q').oninput = () => { clearTimeout(tm); tm = setTimeout(load, 250); }; load();
 }
@@ -194,7 +194,7 @@ async function calendar() {
 // ---------- admin ----------
 let A = { tab: 'tickets', tf: '' };
 function login(msg) {
-  shell(`<h1>دخول المكتب الإعلامي</h1><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/admin');
+  shell(`<h1>دخول الهيئة الطلابية</h1><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/admin');
   $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); admin(); } catch (er) { flash($('#m'), er.message); } };
 }
 async function admin() {
@@ -202,7 +202,7 @@ async function admin() {
   const perms = { super_admin: ['tickets', 'events', 'requests', 'stats', 'users', 'brand'], media_editor: ['tickets', 'events', 'stats'], coordinator: ['requests', 'events', 'stats'] }[meta.me.role];
   if (!perms.includes(A.tab)) A.tab = perms[0];
   const names = { tickets: 'التذاكر', events: 'الرزنامة', requests: 'طلبات التغطية', stats: 'الإحصائيات', users: 'الفريق', brand: 'الهوية والشعار' };
-  shell(`<h1>لوحة المكتب الإعلامي</h1><p class="sub">${esc(meta.me.full_name)} · ${ROLE[meta.me.role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw">تغيير كلمة المرور</a></p>
+  shell(`<h1>لوحة الهيئة الطلابية</h1><p class="sub">${esc(meta.me.full_name)} · ${ROLE[meta.me.role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw">تغيير كلمة المرور</a></p>
   <div class="tabs">${perms.map(p => `<button data-t="${p}" class="${A.tab === p ? 'on' : ''}">${names[p]}</button>`).join('')}</div><div id="pane">...</div>`, '#/admin');
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { A.tab = b.dataset.t; admin(); });
   $('#lo').onclick = async e => { e.preventDefault(); await api('/api/logout', { method: 'POST' }); meta.me = null; location.hash = '#/'; };
@@ -214,7 +214,7 @@ async function aTickets() {
   $('#pane').innerHTML = `<div class="tabs"><button data-f="" class="${!A.tf ? 'on' : ''}">الكل (${all.length})</button>${Object.entries(ST).map(([k, v]) => `<button data-f="${k}" class="${A.tf === k ? 'on' : ''}">${v} (${all.filter(t => t.status === k).length})</button>`).join('')}</div>
   ${list.map(t => `<div class="card" data-id="${t.id}"><div><span class="tk" style="font-size:14px">${esc(t.ticket_number)}</span> <span class="badge ${t.status}">${ST[t.status]}</span> <span class="meta">${esc(meta.categories[t.category])} · ${esc(t.faculty)} · سنة ${t.academic_year} · ${fmtD(t.created_at)}</span></div>
   <p style="white-space:pre-wrap">${esc(t.message)}</p>${t.contact_info ? `<div class="meta">تواصل: ${esc(t.contact_info)}</div>` : ''}
-  <label>الرد الرسمي</label><textarea class="rp" style="min-height:70px">${esc(t.official_reply || '')}</textarea>
+  <label>رد الهيئة</label><textarea class="rp" style="min-height:70px">${esc(t.official_reply || '')}</textarea>
   <label>السؤال كما سيظهر للعموم (اختياري)</label><input class="pq" value="${esc(t.public_question || '')}">
   <div class="row" style="margin-top:8px;align-items:center"><select class="st">${Object.entries(ST).filter(([k]) => k !== 'published_faq').map(([k, v]) => `<option value="${k}" ${t.status === k || (t.status === 'published_faq' && k === 'resolved') ? 'selected' : ''}>${v}</option>`).join('')}</select><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" class="pb" style="width:auto" ${t.is_public ? 'checked' : ''}> نشر في «أنت تسأل»</label><button class="btn sm sv" style="flex:0">حفظ</button>${meta.me && meta.me.role === 'super_admin' ? '<button class="btn sm tdel" style="flex:0;background:#b3261e">حذف</button>' : ''}</div><div class="mm"></div></div>`).join('') || '<p class="sub">لا تذاكر.</p>'}`;
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { A.tf = b.dataset.f; aTickets(); });
@@ -241,10 +241,10 @@ async function aEvents() {
 function agenda(ev) {
   const s = new Date(); s.setHours(0, 0, 0, 0); const e2 = new Date(s); e2.setDate(e2.getDate() + 7); const list = ev.filter(e => e.status !== 'cancelled' && new Date(e.start_time) >= s && new Date(e.start_time) < e2);
   const W = 1080, H = Math.max(1350, 330 + list.length * 150 + 120), c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.direction = 'rtl'; g.textAlign = 'right';
-  g.fillStyle = '#0f3d2e'; g.fillRect(0, 0, W, H); g.fillStyle = '#c8a24a'; g.fillRect(0, 0, W, 14); g.fillStyle = '#fff'; g.font = 'bold 70px Tahoma,sans-serif'; g.fillText('أجندة الأسبوع', W - 70, 150); g.fillStyle = '#c8a24a'; g.font = '34px Tahoma,sans-serif'; g.fillText(`${s.getDate()} ${MONTHS[s.getMonth()]} - ${new Date(e2 - 864e5).getDate()} ${MONTHS[new Date(e2 - 864e5).getMonth()]}`, W - 70, 215);
-  list.forEach((e, i) => { const y = 270 + i * 150; g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(60, y, W - 120, 130); g.fillStyle = '#c8a24a'; g.fillRect(W - 66, y, 6, 130); g.fillStyle = '#fff'; g.font = 'bold 38px Tahoma,sans-serif'; g.fillText(e.title.slice(0, 34), W - 90, y + 52); g.fillStyle = '#d6e6dd'; g.font = '28px Tahoma,sans-serif'; g.fillText(`${fmtD(e.start_time)} · ${fmtT(e.start_time)} · ${e.location}`.slice(0, 60), W - 90, y + 100); });
-  if (!list.length) { g.fillStyle = '#d6e6dd'; g.font = '36px Tahoma'; g.fillText('لا فعاليات هذا الأسبوع', W - 90, 330); }
-  g.fillStyle = '#c8a24a'; g.font = '28px Tahoma'; g.textAlign = 'center'; g.fillText('المكتب الإعلامي · جامعة الزيتونة', W / 2, H - 50);
+  g.fillStyle = '#17b24f'; g.fillRect(0, 0, W, H); g.fillStyle = '#f37041'; g.fillRect(0, 0, W, 14); g.fillStyle = '#fff'; g.font = 'bold 70px Tahoma,sans-serif'; g.fillText('أجندة الأسبوع', W - 70, 150); g.fillStyle = '#f37041'; g.font = '34px Tahoma,sans-serif'; g.fillText(`${s.getDate()} ${MONTHS[s.getMonth()]} - ${new Date(e2 - 864e5).getDate()} ${MONTHS[new Date(e2 - 864e5).getMonth()]}`, W - 70, 215);
+  list.forEach((e, i) => { const y = 270 + i * 150; g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(60, y, W - 120, 130); g.fillStyle = '#f37041'; g.fillRect(W - 66, y, 6, 130); g.fillStyle = '#fff'; g.font = 'bold 38px Tahoma,sans-serif'; g.fillText(e.title.slice(0, 34), W - 90, y + 52); g.fillStyle = '#cdeedb'; g.font = '28px Tahoma,sans-serif'; g.fillText(`${fmtD(e.start_time)} · ${fmtT(e.start_time)} · ${e.location}`.slice(0, 60), W - 90, y + 100); });
+  if (!list.length) { g.fillStyle = '#cdeedb'; g.font = '36px Tahoma'; g.fillText('لا فعاليات هذا الأسبوع', W - 90, 330); }
+  g.fillStyle = '#f37041'; g.font = '28px Tahoma'; g.textAlign = 'center'; g.fillText('الهيئة الطلابية · جامعة الزيتونة الدولية', W / 2, H - 50);
   $('#agw').innerHTML = ''; c.toBlob(b => { const u = URL.createObjectURL(b); $('#agw').innerHTML = `<img src="${u}" style="max-width:100%;border-radius:10px"><p><a class="btn sm" download="agenda.png" href="${u}">تنزيل الصورة</a></p>`; });
 }
 async function aRequests() {
@@ -271,7 +271,7 @@ async function aUsers() {
 
 async function aBrand() {
   const has = !!meta.logo;
-  $('#pane').innerHTML = `<div class="card"><h3 style="margin-top:0">شعار جامعة الزيتونة</h3><p class="sub">يظهر في رأس الموقع وأيقونة التطبيق على الهاتف. PNG أو JPG أو WebP حتى 2MB، يفضل مربع بخلفية شفافة.</p>
+  $('#pane').innerHTML = `<div class="card"><h3 style="margin-top:0">شعار الهيئة الطلابية</h3><p class="sub">يظهر في رأس الموقع وأيقونة التطبيق على الهاتف. PNG أو JPG أو WebP حتى 2MB، يفضل مربع بخلفية شفافة.</p>
   <div class="brandbox"><img src="${esc(LOGO())}" alt="" id="lp"><div><div class="tg">${has ? 'الشعار الحالي (مرفوع)' : 'لا يوجد شعار مرفوع، يُستخدم شعار مؤقت'}</div>
   <div class="row" style="margin-top:10px;flex-wrap:nowrap"><label class="btn" style="margin:0;cursor:pointer">${ico('plus', 16)} ${has ? 'استبدال الشعار' : 'رفع الشعار'}<input type="file" id="lf" accept="image/png,image/jpeg,image/webp" hidden></label>${has ? `<button class="btn red" id="ld">حذف الشعار</button>` : ''}</div><div id="lm"></div></div></div></div>`;
   $('#lf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await api('/api/admin/logo', { method: 'POST', body: f, headers: { 'content-type': f.type } }); await loadMeta(); admin(); } catch (er) { flash($('#lm'), er.message); } };

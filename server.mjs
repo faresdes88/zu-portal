@@ -52,15 +52,15 @@ const verify = (p, h) => { const [s, x] = h.split(':'); const y = hash(p, s).spl
 if (!db.prepare('SELECT 1 FROM users').get()) {
   const pw = process.env.ADMIN_PASSWORD || crypto.randomBytes(6).toString('base64url');
   const ins = db.prepare('INSERT INTO users(full_name,email,role,pass,created_at) VALUES(?,?,?,?,?)');
-  ins.run('مدير المكتب الإعلامي', 'admin@zu.local', 'super_admin', hash(pw), now());
+  ins.run('مدير الهيئة الطلابية', 'admin@zu.local', 'super_admin', hash(pw), now());
   fs.writeFileSync(path.join(DATA, 'admin-initial-password.txt'), `admin@zu.local\n${pw}\n`);
   console.log('Seeded admin admin@zu.local /', pw);
   const d = (days, h) => { const t = new Date(Date.now() + days * 864e5); t.setHours(h, 0, 0, 0); return t.toISOString(); };
   const e = db.prepare('INSERT INTO events(title,description,organizer,faculty,location,start_time,end_time,registration_url,status,created_by) VALUES(?,?,?,?,?,?,?,?,?,1)');
-  e.run('يوم المهنة السنوي', 'لقاء الخريجين مع شركات التوظيف وورش كتابة السيرة الذاتية.', 'عمادة شؤون الطلبة', 'عام', 'المدرج الرئيسي', d(2, 10), d(2, 14), '', 'upcoming');
+  e.run('يوم المهنة السنوي', 'لقاء الخريجين مع شركات التوظيف وورش كتابة السيرة الذاتية.', 'الهيئة الطلابية', 'عام', 'المدرج الرئيسي', d(2, 10), d(2, 14), '', 'upcoming');
   e.run('ورشة الدعم النفسي الأولي', 'تدريب عملي مع شهادة حضور.', 'نادي الإرشاد', 'كلية الإرشاد النفسي', 'قاعة 204', d(3, 12), d(3, 14), '', 'upcoming');
   e.run('مسابقة البرمجة الجامعية', 'فرق من ثلاثة طلاب، جوائز للفائزين.', 'نادي التقنية', 'كلية الهندسة المعلوماتية', 'مخبر الحاسوب', d(5, 9), d(5, 17), '', 'upcoming');
-  e.run('ندوة حقوق الطالب', 'حوار مفتوح مع عمادة الكلية.', 'كلية الحقوق', 'كلية الحقوق', 'قاعة المؤتمرات', d(9, 11), d(9, 13), '', 'upcoming');
+  e.run('ندوة حقوق الطالب', 'حوار مفتوح مع عميد الكلية برعاية الهيئة الطلابية.', 'كلية الحقوق', 'كلية الحقوق', 'قاعة المؤتمرات', d(9, 11), d(9, 13), '', 'upcoming');
   e.run('معرض المشاريع الطلابية', 'عرض مشاريع التخرج لجميع الكليات.', 'كلية الهندسة المعلوماتية', 'عام', 'الساحة الرئيسية', d(14, 10), d(14, 16), '', 'upcoming');
   const us = db.prepare('INSERT INTO users(full_name,email,role,pass,created_at) VALUES(?,?,?,?,?)');
   us.run('سارة العلي', 'sara@zu.local', 'media_editor', hash(crypto.randomBytes(9).toString('hex')), now());
@@ -69,10 +69,10 @@ if (!db.prepare('SELECT 1 FROM users').get()) {
   const mr = db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,approval_status,assigned_member,tracking,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
   const dd = (days, h) => { const t = new Date(Date.now() + days * 864e5); t.setHours(h, 0, 0, 0); return t.toISOString(); };
   const C = a => JSON.stringify(a);
-  mr.run('حفل استقبال الطلاب الجدد', 'عمادة شؤون الطلبة', '0900000001', dd(-12, 11), 'المدرج الرئيسي', C(['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي']), 'تغطية كاملة مع مقابلات سريعة.', 'completed', 2, 'MR-DEMO01', dd(-20, 9));
+  mr.run('حفل استقبال الطلاب الجدد', 'الهيئة الطلابية', '0900000001', dd(-12, 11), 'المدرج الرئيسي', C(['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي']), 'تغطية كاملة مع مقابلات سريعة.', 'completed', 2, 'MR-DEMO01', dd(-20, 9));
   mr.run('معرض الخط العربي', 'معهد التصميم الجرافيكي', '0900000002', dd(-7, 10), 'الرواق الغربي', C(['تصوير فوتوغرافي','تصميم بوستر']), '', 'completed', 4, 'MR-DEMO02', dd(-15, 9));
   mr.run('بطولة كرة الطاولة بين الكليات', 'النادي الرياضي', '0900000003', dd(-3, 15), 'الصالة الرياضية', C(['فيديو ريلز','خبر صحفي']), '', 'completed', 2, 'MR-DEMO03', dd(-10, 9));
-  mr.run('يوم المهنة السنوي', 'عمادة شؤون الطلبة', '0900000004', dd(2, 10), 'المدرج الرئيسي', C(['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي','تصميم بوستر']), 'يرجى تغطية أجنحة الشركات.', 'assigned', 4, 'MR-DEMO04', dd(-6, 9));
+  mr.run('يوم المهنة السنوي', 'الهيئة الطلابية', '0900000004', dd(2, 10), 'المدرج الرئيسي', C(['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي','تصميم بوستر']), 'يرجى تغطية أجنحة الشركات.', 'assigned', 4, 'MR-DEMO04', dd(-6, 9));
   mr.run('مسابقة البرمجة الجامعية', 'نادي التقنية', '0900000005', dd(5, 9), 'مخبر الحاسوب', C(['فيديو ريلز','خبر صحفي']), '', 'assigned', 2, 'MR-DEMO05', dd(-4, 9));
   mr.run('ندوة حقوق الطالب', 'كلية الحقوق', '0900000006', dd(9, 11), 'قاعة المؤتمرات', C(['تصوير فوتوغرافي','خبر صحفي']), '', 'approved', null, 'MR-DEMO06', dd(-2, 9));
   mr.run('معرض المشاريع الطلابية', 'كلية الهندسة المعلوماتية', '0900000007', dd(14, 10), 'الساحة الرئيسية', C(['تصوير فوتوغرافي','فيديو ريلز']), '', 'pending', null, 'MR-DEMO07', dd(-1, 9));
@@ -184,7 +184,7 @@ async function api(req, res, url) {
     if ((mm = /^tickets\/(\d+)$/.exec(a)) && m === 'PATCH') {
       if (!need('tickets')) return; const b = await json(req); if (!b) return send(res, 400, {}); const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(+mm[1]); if (!t) return send(res, 404, {});
       const status = TSTAT.includes(b.status) ? b.status : t.status; const reply = b.official_reply !== undefined ? str(b.official_reply, 3000) : t.official_reply;
-      let pub = b.is_public !== undefined ? (b.is_public ? 1 : 0) : t.is_public; if (pub && !reply) return send(res, 400, { error: 'اكتب الرد الرسمي قبل النشر في الصفحة العامة' });
+      let pub = b.is_public !== undefined ? (b.is_public ? 1 : 0) : t.is_public; if (pub && !reply) return send(res, 400, { error: 'اكتب رد الهيئة قبل النشر في الصفحة العامة' });
       const pq = b.public_question !== undefined ? str(b.public_question, 500) : t.public_question;
       db.prepare('UPDATE tickets SET status=?,official_reply=?,is_public=?,public_question=?,updated_at=? WHERE id=?').run(pub && status === 'resolved' ? 'published_faq' : status, reply, pub, pq, now(), t.id); return send(res, 200, { ok: true });
     }
