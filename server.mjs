@@ -180,6 +180,7 @@ async function api(req, res, url) {
   if (p.startsWith('/api/admin/')) {
     const a = p.slice(11);
     if (a === 'tickets' && m === 'GET') { if (!need('tickets')) return; return send(res, 200, db.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all()); }
+    if ((mm = /^tickets\/(\d+)$/.exec(a)) && m === 'DELETE') { if (!need('users')) return; db.prepare('DELETE FROM tickets WHERE id=?').run(+mm[1]); await flush(); return send(res, 200, { ok: true }); }
     if ((mm = /^tickets\/(\d+)$/.exec(a)) && m === 'PATCH') {
       if (!need('tickets')) return; const b = await json(req); if (!b) return send(res, 400, {}); const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(+mm[1]); if (!t) return send(res, 404, {});
       const status = TSTAT.includes(b.status) ? b.status : t.status; const reply = b.official_reply !== undefined ? str(b.official_reply, 3000) : t.official_reply;
