@@ -3,7 +3,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const ST = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded: 'حوّلتها الهيئة للعمادة', resolved: 'تم الرد', published_faq: 'منشورة في الأسئلة الشائعة' };
 const RST = { pending: 'قيد الانتظار', approved: 'موافق عليه', assigned: 'تم التكليف', completed: 'تمت التغطية' };
 const ESTAT = { upcoming: 'قادمة', ongoing: 'جارية', completed: 'انتهت', cancelled: 'ملغاة' };
-const ROLE = { super_admin: 'مدير', media_editor: 'محرر إعلامي', coordinator: 'منسق', office_media: 'رئيس مكتب الإعلام', office_organization: 'رئيس مكتب التنظيم', office_activities: 'رئيس مكتب الأنشطة', office_archive: 'رئيس مكتب الأرشيف' };
+const ROLE = { super_admin: 'مدير', media_editor: 'محرر إعلامي', coordinator: 'منسق', office_media: 'رئيس مكتب الإعلام', office_organization: 'رئيس مكتب التنظيم', office_activities: 'رئيس مكتب الأنشطة', office_archive: 'رئيس مكتب الأرشيف', office_students: 'رئيس مكتب قضايا الطلبة' };
 const cur = () => meta.me || meta.head;
 const covOK = () => !!cur();
 const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
@@ -140,7 +140,7 @@ function about() {
   <div><b>3. الهيئة الطلابية تراجع</b>وإذا تطلّب الأمر، تتابعها الهيئة مع العمادة أو الكلية المعنية.</div>
   <div><b>4. يصلك رد الهيئة</b>تتابعه من صفحة التتبّع، وإذا يهم الجميع يُنشر في «أنت تسأل».</div></div></div>
   <h2>${ico('lock')} وعدنا بخصوصيتك</h2><div class="card"><ul style="margin:0;padding-inline-start:20px"><li>الإرسال مجهول افتراضياً: لا نطلب اسمك ولا حسابك. وسيلة التواصل اختيارية.</li><li>عند الإطلاق سنعلن بوضوح من يدير الخادم وقاعدة البيانات ومن يصله تنبيه الرسائل، وما يظهر لكل جهة.</li><li>الأسئلة المنشورة تظهر بدون أي معلومة عن صاحبها.</li><li>الحماية من الإزعاج تعمل تلقائياً بدون جمع هويتك.</li></ul></div>
-  <h2>${ico('cam')} للكليات والنوادي</h2><div class="card"><p style="margin-top:0">قدّم طلب التغطية قبل فعاليتك بـ <b>72 ساعة</b>، وتابع حالة الطلب (موافقة ثم تكليف ثم تمت التغطية). طلبات التغطية متاحة لرؤساء مكاتب الهيئة (الإعلام، التنظيم، الأنشطة، الأرشيف) بحساب خاص يمنحه مدير المنصة. تواصل مع مكتبك.</p></div>
+  <h2>${ico('cam')} للكليات والنوادي</h2><div class="card"><p style="margin-top:0">قدّم طلب التغطية قبل فعاليتك بـ <b>72 ساعة</b>، وتابع حالة الطلب (موافقة ثم تكليف ثم تمت التغطية). طلبات التغطية متاحة لرؤساء مكاتب الهيئة (الإعلام، التنظيم، الأنشطة، الأرشيف، قضايا الطلبة) بحساب خاص يمنحه مدير المنصة. تواصل مع مكتبك.</p></div>
   <h2>أسئلة سريعة</h2>${[['هل يعرف أحد أني أنا صاحب الرسالة؟', 'لا. ما في اسم ولا حساب. فقط رقم التذكرة الذي يظهر لك.'], ['شو لو نسيت رقم التذكرة؟', 'احفظه بصورة أو رسالة لنفسك. بدونه ما في طريقة لربط الرسالة بك، وهذا لحمايتك.'], ['كم يأخذ الرد؟', 'عادة خلال أيام العمل. الحالة تتحدث على صفحة التتبّع: وصلت، قيد المراجعة، تم التحويل، تم الرد.'], ['هل أقدر أثبّت المنصة كتطبيق؟', 'نعم، من «إضافة إلى الشاشة الرئيسية» في المتصفح. تشتغل مثل تطبيق عادي.']].map(([q, a]) => `<details class="card faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}`, '#/about');
 }
 
@@ -204,7 +204,7 @@ function login(msg) {
 }
 function headsLogin(msg) {
   if (meta.head) { location.hash = '#/request'; return request(); }
-  shell(`<h1>بوابة رؤساء المكاتب</h1><p class="sub">دخول خاص برؤساء مكاتب الهيئة الطلابية (الإعلام، التنظيم، الأنشطة، الأرشيف) لصفحة التغطية الإعلامية فقط. هذا الدخول لا يفتح لوحة الإدارة.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/heads');
+  shell(`<h1>بوابة رؤساء المكاتب</h1><p class="sub">دخول خاص برؤساء مكاتب الهيئة الطلابية (الإعلام، التنظيم، الأنشطة، الأرشيف، قضايا الطلبة) لصفحة التغطية الإعلامية فقط. هذا الدخول لا يفتح لوحة الإدارة.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/heads');
   $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); location.hash = '#/request'; route(); } catch (er) { flash($('#m'), er.message); } };
 }
 async function admin() {

@@ -45,8 +45,8 @@ const FACULTIES = ['عام','كلية الحقوق','كلية الإرشاد ا�
 const CATS = { inquiry: 'استفسار', suggestion: 'اقتراح', complaint: 'شكوى', technical: 'مشكلة تقنية' };
 const TSTAT = ['new','in_review','forwarded','resolved','published_faq'];
 const COVER = ['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي','تصميم بوستر'];
-const ROLES = { super_admin: ['tickets','events','requests','users','stats','coverage'], media_editor: ['tickets','events','stats','coverage'], coordinator: ['requests','events','stats','coverage'], office_media: ['coverage'], office_organization: ['coverage'], office_activities: ['coverage'], office_archive: ['coverage'] };
-const OFFICE = { office_media: 'مكتب الإعلام', office_organization: 'مكتب التنظيم', office_activities: 'مكتب الأنشطة', office_archive: 'مكتب الأرشيف' };
+const ROLES = { super_admin: ['tickets','events','requests','users','stats','coverage'], media_editor: ['tickets','events','stats','coverage'], coordinator: ['requests','events','stats','coverage'], office_media: ['coverage'], office_organization: ['coverage'], office_activities: ['coverage'], office_archive: ['coverage'], office_students: ['coverage'] };
+const OFFICE = { office_media: 'مكتب الإعلام', office_organization: 'مكتب التنظيم', office_activities: 'مكتب الأنشطة', office_archive: 'مكتب الأرشيف', office_students: 'مكتب قضايا الطلبة' };
 
 // ---------- auth ----------
 const hash = (p, salt = crypto.randomBytes(16).toString('hex')) => salt + ':' + crypto.scryptSync(p, salt, 32).toString('hex');
