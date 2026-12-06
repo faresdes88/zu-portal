@@ -203,6 +203,23 @@ async function api(req, res, url) {
   }
   if (p === '/api/heads/logout' && m === 'POST') { const mm = /(?:^|; )hsid=([a-f0-9]+)/.exec(req.headers.cookie || ''); if (mm) db.prepare('DELETE FROM sessions WHERE sid=?').run(mm[1]); return send(res, 200, { ok: true }, { 'set-cookie': 'hsid=; Path=/; Max-Age=0' }); }
   if (p === '/api/heads/password' && m === 'POST') { if (!hu) return send(res, 401, {}); const b = await json(req); if (!b || String(b.password || '').length < 8) return send(res, 400, { error: 'كلمة المرور 8 أحرف على الأقل' }); db.prepare('UPDATE users SET pass=? WHERE id=?').run(hash(String(b.password)), hu.id); return send(res, 200, { ok: true }); }
+  // ---------- office head workspace: strictly own office, enforced here ----------
+  if (p.startsWith('/api/heads/office')) {
+    if (!hu) return send(res, 401, { error: 'يلزم تسجيل الدخول' });
+    const mine = db.prepare('SELECT o.* FROM offices o WHERE o.id=(SELECT office_id FROM users WHERE id=?)').get(hu.id);
+    if (!mine) return send(res, 403, { error: 'حسابك غير مرتبط بمكتب' });
+    const sub = p.slice('/api/heads/office'.length);
+    if (sub === '' || sub === '/') { const rows = db.prepare('SELECT * FROM tickets WHERE office_id=?').all(mine.id); return send(res, 200, { office: { id: mine.id, name: mine.name, icon: mine.icon }, stats: stat(rows) }); }
+    if (sub === '/tickets' && m === 'GET') return send(res, 200, db.prepare('SELECT id,ticket_number,category,faculty,message,status,official_reply,created_at,updated_at,priority,summary FROM tickets WHERE office_id=? ORDER BY created_at DESC').all(mine.id));
+    let m2;
+    if ((m2 = /^\/tickets\/(\d+)$/.exec(sub)) && m === 'PATCH') {
+      const t = db.prepare('SELECT * FROM tickets WHERE id=? AND office_id=?').get(+m2[1], mine.id); if (!t) return send(res, 404, { error: 'غير موجودة' });
+      const b = await json(req); if (!b) return send(res, 400, {}); const st = ['in_review', 'forwarded', 'resolved'].includes(b.status) ? b.status : t.status; const rp = b.official_reply !== undefined ? str(b.official_reply, 3000) : t.official_reply;
+      db.prepare('UPDATE tickets SET status=?,official_reply=?,updated_at=? WHERE id=?').run(st, rp, now(), t.id); await flush(); return send(res, 200, { ok: true });
+    }
+    if (sub === '/report' && m === 'GET') { const days = Math.min(365, +url.searchParams.get('days') || 30); return buildReport(officeReport(mine, days, hu), buf => send(res, 200, buf, { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="report-${now().slice(0, 10)}.pdf"` })); }
+    return send(res, 404, {});
+  }
   if (p === '/api/logout' && m === 'POST') { const mm = /sid=([a-f0-9]+)/.exec(req.headers.cookie || ''); if (mm) db.prepare('DELETE FROM sessions WHERE sid=?').run(mm[1]); return send(res, 200, { ok: true }, { 'set-cookie': 'sid=; Path=/; Max-Age=0' }); }
   if (p === '/api/password' && m === 'POST') { if (!u) return send(res, 401, {}); const b = await json(req); if (!b || String(b.password || '').length < 8) return send(res, 400, { error: 'كلمة المرور 8 أحرف على الأقل' }); db.prepare('UPDATE users SET pass=? WHERE id=?').run(hash(String(b.password)), u.id); return send(res, 200, { ok: true }); }
 
@@ -327,7 +344,7 @@ async function api(req, res, url) {
     if (a === 'team' && m === 'GET') { if (!need('requests')) return; return send(res, 200, db.prepare('SELECT id,full_name,role FROM users').all()); }
     if (a === 'tg-chats' && m === 'GET') { if (!need('users')) return; const tk = process.env.TG_TOKEN; if (!tk) return send(res, 200, { chats: [] }); try { const r = await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getUpdates`)).json(); const me = await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getMe`)).json(); const wh = (await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getWebhookInfo`)).json()).result || {}; const seen = new Map(); for (const x of r.result || []) { const c = (x.message || x.my_chat_member || {}).chat; if (c) seen.set(c.id, { id: c.id, type: c.type, name: c.first_name || c.title || '' }); } return send(res, 200, { chats: [...seen.values()], webhook: { set: !!wh.url, pending: wh.pending_update_count, err: wh.last_error_message || null }, bot: me.result && me.result.username, ok: r.ok, description: r.description || null, updates: (r.result || []).length }); } catch (e) { return send(res, 200, { chats: [], error: String(e && e.message || e).slice(0, 100) }); } }
     if (a === 'users' && m === 'GET') { if (!need('users')) return; return send(res, 200, db.prepare('SELECT id,full_name,email,role,created_at FROM users').all()); }
-    if (a === 'users' && m === 'POST') { if (!need('users')) return; const b = await json(req); if (!b || !ROLES[b.role] || b.role === 'office_head' || String(b.password || '').length < 8 || !/^\S+@\S+$/.test(b.email || '')) return send(res, 400, { error: 'تحقق من الاسم والبريد والدور وكلمة مرور 8 أحرف' }); try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at) VALUES(?,?,?,?,?)').run(str(b.full_name, 80), str(b.email, 100).toLowerCase(), b.role, hash(String(b.password)), now()); } catch { return send(res, 400, { error: 'البريد مستخدم' }); } return send(res, 200, { ok: true }); }
+    if (a === 'users' && m === 'POST') { if (!need('users')) return; const b = await json(req); if (!b || !ROLES[b.role] || b.role === 'office_head' || String(b.password || '').length < 8 || !/^\S+@\S+$/.test(b.email || '')) return send(res, 400, { error: 'تحقق من الاسم والبريد والدور وكلمة مرور 8 أحرف' }); try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at,office_id) VALUES(?,?,?,?,?,(SELECT id FROM offices WHERE key=?))').run(str(b.full_name, 80), str(b.email, 100).toLowerCase(), b.role, hash(String(b.password)), now(), b.role); } catch { return send(res, 400, { error: 'البريد مستخدم' }); } return send(res, 200, { ok: true }); }
     if ((mm = /^users\/(\d+)$/.exec(a)) && m === 'DELETE') { if (!need('users')) return; if (+mm[1] === u.id) return send(res, 400, { error: 'لا يمكنك حذف نفسك' }); db.prepare('DELETE FROM users WHERE id=?').run(+mm[1]); db.prepare('DELETE FROM sessions WHERE user_id=?').run(+mm[1]); return send(res, 200, { ok: true }); }
     if (a === 'stats') {
       if (!need('stats')) return; const month = url.searchParams.get('month') || now().slice(0, 7); const like = month + '%';

@@ -47,7 +47,7 @@ const LOGO = () => meta.logo || '/logo.png';
 
 function shell(html, route) {
   const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/calendar', 'الرزنامة', 'cal'], ['#/request', 'التغطية', 'cam'], ['#/about', 'عن المنصة', 'info']];
-  const Lv = covOK() ? L : L.filter(x => x[0] !== '#/request');
+  const Lv = (covOK() ? L : L.filter(x => x[0] !== '#/request')).concat(meta.head ? [['#/office', 'مكتبي', 'user']] : []);
   const B = [L[0], L[1], L[3], covOK() ? L[4] : null, L[2]].filter(Boolean);
   const adm = ['#/admin', meta.me ? 'لوحة الهيئة' : 'دخول الهيئة', 'shield'];
   $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>الهيئة الطلابية</b><small>جامعة الزيتونة الدولية</small></div></a>
@@ -203,9 +203,9 @@ function login(msg) {
   $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); admin(); } catch (er) { flash($('#m'), er.message); } };
 }
 function headsLogin(msg) {
-  if (meta.head) { location.hash = '#/request'; return request(); }
+  if (meta.head) { location.hash = '#/office'; return officePage(); }
   shell(`<h1>بوابة رؤساء المكاتب</h1><p class="sub">دخول رؤساء المكاتب لصفحة التغطية فقط.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/heads');
-  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); location.hash = '#/request'; route(); } catch (er) { flash($('#m'), er.message); } };
+  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); location.hash = '#/office'; route(); } catch (er) { flash($('#m'), er.message); } };
 }
 async function admin() {
   if (!meta.me) return login();
@@ -294,7 +294,7 @@ async function aBrand() {
 async function loadMeta() { meta = await api('/api/meta'); }
 async function route() {
   const h = location.hash || '#/'; scrollTo(0, 0);
-  try { if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/calendar': calendar, '#/request': request, '#/about': about, '#/admin': admin, '#/heads': headsLogin }[h] || home; await fn(); }
+  try { if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/calendar': calendar, '#/request': request, '#/office': officePage, '#/about': about, '#/admin': admin, '#/heads': headsLogin }[h] || home; await fn(); }
   catch (e) { shell(`<div class="msg err">${esc(e.message)}</div>`, h); }
 }
 window.addEventListener('hashchange', route);
