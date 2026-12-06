@@ -15,23 +15,130 @@ const opts = (arr, sel) => arr.map(x => `<option ${x === sel ? 'selected' : ''}>
 const bars = rows => { const mx = Math.max(1, ...rows.map(r => r.c)); return `<div class="bars">${rows.map(r => `<div class="b"><span>${esc(r.k)}</span><div style="width:${r.c / mx * 55}%"></div><b>${r.c}</b></div>`).join('') || '<p class="tg">لا بيانات</p>'}</div>`; };
 const flash = (el, t, ok) => el.innerHTML = t ? `<div class="msg ${ok ? 'ok' : 'err'}">${esc(t)}</div>` : '';
 
+// ---------- pages ----------
+const IC = {
+  home: '<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>',
+  voice: '<path d="M3 11v2a1 1 0 001 1h3l6 4V6L7 10H4a1 1 0 00-1 1zM17 8a5 5 0 010 8M19.5 5.5a9 9 0 010 13"/>',
+  chat: '<path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12zM9 11h6M9 14h4"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M8 14h2M12 14h2M16 14h.01"/>',
+  cam: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  pin: '<path d="M12 21s7-6 7-11a7 7 0 00-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  news: '<path d="M5 4h12a2 2 0 012 2v14H7a2 2 0 01-2-2zM9 8h6M9 12h6M9 16h4"/>',
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+  brush: '<path d="M4 20c3 0 5-1 5-4a3 3 0 00-3-3c-2 0-3 2-3 4 0 1 0 3 1 3zM9 14L20 3l1 1-11 11"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
+  down: '<path d="M12 4v12M6 11l6 6 6-6M5 21h14"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  arrow: '<path d="M19 12H5M11 6l-6 6 6 6"/>'
+};
+const ico = (n, s) => `<svg class="i" viewBox="0 0 24 24"${s ? ` style="width:${s}px;height:${s}px"` : ''}>${IC[n] || ''}</svg>`;
+const COVI = { 'تصوير فوتوغرافي': 'cam', 'فيديو ريلز': 'film', 'خبر صحفي': 'news', 'تصميم بوستر': 'brush' };
+const covChip = c => `<span>${ico(COVI[c] || 'star', 15)}${esc(c)}</span>`;
+const LOGO = () => meta.logo || '/icon.svg';
+
 function shell(html, route) {
-  const links = [['#/', 'الرئيسية'], ['#/voice', 'صوت الطالب'], ['#/faq', 'أنت تسأل'], ['#/calendar', 'الرزنامة'], ['#/request', 'تغطية إعلامية'], ['#/admin', meta.me ? 'لوحة المكتب' : 'دخول المكتب']];
-  $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="/icon.svg" alt=""><span>بوابة الزيتونة</span></a><nav>${links.map(([h, t]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${t}</a>`).join('')}</nav></div></header><main>${html}</main>`;
+  const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/calendar', 'الرزنامة', 'cal'], ['#/request', 'التغطية', 'cam'], ['#/about', 'عن المنصة', 'info']];
+  const B = [L[0], L[1], L[3], L[4], L[2]];
+  const adm = ['#/admin', meta.me ? 'لوحة المكتب' : 'دخول المكتب', 'shield'];
+  $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>بوابة الزيتونة</b><small>صوت الطالب · فعاليات · تغطية</small></div></a>
+  <nav class="dt">${L.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>
+  <div class="hb"><a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="المكتب">${ico('shield')}</a></div></div></header>
+  <main>${html}</main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
+  document.querySelector('meta[name=theme-color]').content = '#143d2e';
+}
+const greet = () => { const h = new Date().getHours(); return h < 5 ? 'سهر الليل' : h < 12 ? 'صباح الخير' : h < 17 ? 'نهارك سعيد' : h < 21 ? 'مساء الخير' : 'ليلة هادئة'; };
+const countUp = (el, to) => { const t0 = performance.now(); const f = t => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
+const dayLabel = s => { const d = new Date(s), t = new Date(); const df = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5); return df === 0 ? 'اليوم' : df === 1 ? 'غداً' : df === 2 ? 'بعد غد' : df < 0 ? fmtD(s) : `بعد ${df} أيام`; };
+let tick = null;
+
+async function home() {
+  clearInterval(tick);
+  const [evAll, pulse, faqs, cov] = await Promise.all([api('/api/events'), api('/api/pulse'), api('/api/faq?q='), api('/api/coverage')]);
+  const ev = evAll.filter(e => e.status !== 'cancelled' && new Date(e.end_time) >= new Date());
+  const nx = ev[0], strip = ev.slice(0, 8), upcCov = cov.items.filter(i => i.status !== 'completed' && new Date(i.event_date) >= new Date()).slice(-3).reverse();
+  const hints = ['كشف علامات', 'تسجيل المواد', 'الدوام', 'مكتبة'];
+  shell(`<section class="hero"><div class="hi">${ico('star', 16)} ${greet()}</div><h1>بوابة طلاب جامعة الزيتونة</h1>
+    <p>صوتك يوصل بدون ما تعرّف عن نفسك، وفعاليات الجامعة بمكان واحد، وتغطيتك الإعلامية بطلب واحد.</p>
+    <div class="ask"><input id="ask" placeholder="اسأل أي شيء: كشف علامات، تسجيل، فعالية..." autocomplete="off"><button aria-label="بحث">${ico('search')}</button></div>
+    <div class="chips">${hints.map(h => `<button data-h="${h}">${h}</button>`).join('')}<a href="#/about">شو فائدة المنصة؟</a></div><div id="ans"></div></section>
+  <div class="nxt">${nx ? `<div class="cd"><small>${ico('clock', 15)} الفعالية القادمة · ${dayLabel(nx.start_time)}</small><h3>${esc(nx.title)}</h3><div class="meta">${ico('pin', 14)} ${esc(nx.location || '')} · ${fmtD(nx.start_time)} ${fmtT(nx.start_time)}</div>
+    <div class="tm" id="tm"><div><b>0</b><span>ثانية</span></div><div><b>0</b><span>دقيقة</span></div><div><b>0</b><span>ساعة</span></div><div><b>0</b><span>يوم</span></div></div>
+    <a class="btn sm" style="margin-top:8px" href="/api/events/${nx.id}.ics">${ico('down', 15)} أضفها لتقويمي</a></div>` : `<div class="cd"><small>الفعالية القادمة</small><h3>لا فعاليات مجدولة</h3><div class="meta">تابع الرزنامة قريباً.</div></div>`}
+    <div class="pulse"><div><b data-n="${pulse.tickets}">0</b><span>رسالة وصلت للمكتب</span></div><div><b data-n="${pulse.answered}">0</b><span>تم الرد عليها</span></div><div><b data-n="${pulse.events}">0</b><span>فعالية قادمة</span></div><div><b data-n="${pulse.covered}">0</b><span>فعالية تمت تغطيتها</span></div></div></div>
+  <h2>${ico('cal')} هذا الأسبوع في الجامعة <small><a href="#/calendar">كل الرزنامة</a></small></h2>
+  <div class="strip">${strip.map(e => { const d = new Date(e.start_time); return `<a class="sc" href="#/calendar"><div class="dd"><div class="date"><b>${d.getDate()}</b><small>${MONTHS[d.getMonth()]}</small></div><div><b>${esc(e.title)}</b><div class="meta">${dayLabel(e.start_time)} · ${fmtT(e.start_time)}</div></div></div><div class="meta">${ico('pin', 14)} ${esc(e.location || '')}</div><p>${esc(e.description || '')}</p></a>`; }).join('') || '<div class="empty" style="flex:1">لا فعاليات قادمة حالياً.</div>'}</div>
+  ${faqs.length ? `<h2>${ico('chat')} آخر ما أجابت عليه الجامعة <small><a href="#/faq">كل الأسئلة</a></small></h2><div class="strip">${faqs.slice(0, 6).map(x => `<a class="sc qa" href="#/faq"><b>${esc(x.question)}</b><p>${esc(x.answer)}</p></a>`).join('')}</div>` : ''}
+  ${upcCov.length ? `<h2>${ico('cam')} المكتب الإعلامي يغطي قريباً <small><a href="#/request">لوحة التغطية</a></small></h2><div class="strip">${upcCov.map(i => `<a class="sc" href="#/request"><b>${esc(i.event_name)}</b><div class="meta">${esc(i.organizer)} · ${dayLabel(i.event_date)}</div><div class="tp" style="margin-top:8px">${i.types.map(covChip).join('')}</div></a>`).join('')}</div>` : ''}
+  <h2>ماذا تريد أن تفعل؟</h2><div class="grid">
+  <a class="tile" href="#/voice"><div class="ic">${ico('voice')}</div><b>صوت الطالب</b><span>استفسار أو اقتراح أو شكوى بدون كشف هويتك، وتتابعها برقم التذكرة.</span></a>
+  <a class="tile" href="#/faq"><div class="ic">${ico('chat')}</div><b>أنت تسأل والجامعة تجيب</b><span>أرشيف الأسئلة والردود الرسمية.</span></a>
+  <a class="tile" href="#/calendar"><div class="ic">${ico('cal')}</div><b>رزنامة الفعاليات</b><span>اعرف ما يجري وأضفه لتقويم هاتفك.</span></a>
+  <a class="tile" href="#/request"><div class="ic">${ico('cam')}</div><b>طلب تغطية إعلامية</b><span>للكليات والنوادي: تصوير، ريلز، خبر، بوستر.</span></a></div>
+  <p class="tg" style="margin-top:18px"><a href="#" id="inst">تثبيت التطبيق على الهاتف</a></p>`, '#/');
+  document.querySelectorAll('.pulse b').forEach(b => countUp(b, +b.dataset.n));
+  if (nx) { const tm = $('#tm'); const u = () => { let s = Math.max(0, Math.floor((new Date(nx.start_time) - Date.now()) / 1000)); const v = [s % 60, Math.floor(s / 60) % 60, Math.floor(s / 3600) % 24, Math.floor(s / 86400)]; tm.querySelectorAll('b').forEach((b, i) => b.textContent = v[i]); }; u(); tick = setInterval(() => { if (!$('#tm')) return clearInterval(tick); u(); }, 1000); }
+  const doAsk = async q => {
+    q = q.trim(); const box = $('#ans'); if (q.length < 2) { box.innerHTML = ''; return; }
+    const [f, e] = await Promise.all([api('/api/faq?q=' + encodeURIComponent(q)), Promise.resolve(evAll.filter(x => (x.title + x.description + x.location + x.organizer).includes(q)))]);
+    const items = [...f.slice(0, 3).map(x => `<a href="#/faq"><small>${ico('chat', 14)} جواب رسمي</small><b>${esc(x.question)}</b><span class="tg">${esc(x.answer.slice(0, 110))}…</span></a>`), ...e.slice(0, 2).map(x => `<a href="#/calendar"><small>${ico('cal', 14)} فعالية · ${dayLabel(x.start_time)}</small><b>${esc(x.title)}</b></a>`)];
+    box.innerHTML = `<div class="ans">${items.join('') || `<a href="#/voice"><small>${ico('voice', 14)} ما لقينا جواب جاهز</small><b>أرسل سؤالك للمكتب بدون ما تعرّف عن نفسك ←</b></a>`}</div>`;
+  };
+  let tmo; $('#ask').oninput = e => { clearTimeout(tmo); tmo = setTimeout(() => doAsk(e.target.value), 250); };
+  document.querySelectorAll('.chips button').forEach(b => b.onclick = () => { $('#ask').value = b.dataset.h; doAsk(b.dataset.h); });
+  const i = $('#inst'); if (i) i.onclick = e => { e.preventDefault(); if (window._ip) window._ip.prompt(); else alert('من قائمة المتصفح اختر «إضافة إلى الشاشة الرئيسية»'); };
 }
 
-// ---------- pages ----------
-async function home() {
-  const ev = (await api('/api/events')).filter(e => e.status !== 'cancelled' && new Date(e.end_time) >= new Date()).slice(0, 3);
-  shell(`<div class="hero"><h1>بوابة طلاب جامعة الزيتونة</h1><p>صوتك يوصل، فعالياتك بمكان واحد، وتغطيتك الإعلامية بطلب واحد.</p></div>
-  <div class="grid"><a class="tile" href="#/voice"><i>📣</i><b>صوت الطالب</b><span>أرسل استفساراً أو اقتراحاً أو شكوى، بدون كشف هويتك، وتابعها برقم التذكرة.</span></a>
-  <a class="tile" href="#/faq"><i>💬</i><b>أنت تسأل والجامعة تجيب</b><span>أرشيف الأسئلة والردود الرسمية.</span></a>
-  <a class="tile" href="#/calendar"><i>📅</i><b>رزنامة الفعاليات</b><span>اعرف ما يجري في الجامعة وأضفه لتقويم هاتفك.</span></a>
-  <a class="tile" href="#/request"><i>🎥</i><b>طلب تغطية إعلامية</b><span>للكليات والأندية: تصوير، ريلز، خبر، بوستر.</span></a></div>
-  <h2>أبرز الفعاليات القادمة</h2>${ev.map(evCard).join('') || '<p class="sub">لا فعاليات قادمة حالياً.</p>'}
-  <p class="tg"><a href="#" id="inst">تثبيت التطبيق على الهاتف</a></p>`, '#/');
-  bindEv(); const i = $('#inst'); if (i) i.onclick = e => { e.preventDefault(); if (window._ip) window._ip.prompt(); else alert('من قائمة المتصفح اختر «إضافة إلى الشاشة الرئيسية»'); };
+async function request() {
+  const tab = request.tab || 'board'; const cov = await api('/api/coverage'); const S = cov.stats;
+  const min = loc(Date.now() + 72 * 36e5);
+  const tabs = `<div class="tabs">${[['board', 'لوحة التغطية', 'cam'], ['new', 'طلب جديد', 'plus'], ['track', 'متابعة طلب', 'search']].map(([k, t, i]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${ico(i, 16)}${t}</button>`).join('')}</div>`;
+  let body = '';
+  if (tab === 'board') {
+    const f = request.f || 'all'; const list = cov.items.filter(i => f === 'all' || (f === 'done' ? i.status === 'completed' : i.status !== 'completed'));
+    const st = { approved: 1, assigned: 2, completed: 3 };
+    body = `<div class="kpis"><div><b>${S.total}</b><span>طلب مُقدَّم</span></div><div><b>${S.completed}</b><span>تمت تغطيتها</span></div><div><b>${S.upcoming}</b><span>قادمة</span></div><div><b>${S.pending}</b><span>بانتظار المراجعة</span></div></div>
+    <div class="tabs" style="margin-top:16px">${[['all', 'الكل'], ['up', 'القادمة'], ['done', 'المنجزة']].map(([k, t]) => `<button data-f="${k}" class="${f === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="cv">${list.map(i => { const d = new Date(i.event_date); return `<div class="cvc"><div class="top"><div class="date"><b>${d.getDate()}</b><small>${MONTHS[d.getMonth()]}</small></div><div style="flex:1"><h3>${esc(i.event_name)}</h3><div class="meta">${esc(i.organizer)} · ${ico('pin', 13)} ${esc(i.location || '')}</div></div></div>
+    <div class="tp">${i.types.map(covChip).join('')}</div><div class="pipe">${[1, 2, 3].map(n => `<i class="${n <= st[i.status] ? 'd' : ''}"></i>`).join('')}</div>
+    <div class="who"><span class="badge ${i.status}">${RST[i.status]}</span>${i.member ? `<span class="av">${esc(i.member[0])}</span>المكلّف: ${esc(i.member)}` : '<span>بانتظار تكليف مصوّر/محرر</span>'}</div></div>`; }).join('') || '<div class="empty" style="grid-column:1/-1">لا شيء هنا بعد.</div>'}</div>
+    <h2>كيف يعمل الطلب؟</h2><div class="rules"><div><b>قدّم الطلب</b><span>اسم الفعالية والموعد ونوع التغطية.</span></div><div><b>موافقة المكتب</b><span>يراجع المكتب الإعلامي الطلب خلال يومين.</span></div><div><b>تكليف فريق</b><span>يُكلَّف مصوّر أو محرر ويتواصل معك.</span></div><div><b>تُنشر التغطية</b><span>صور وفيديو وخبر على صفحات الجامعة.</span></div></div>
+    <div style="text-align:center;margin-top:22px"><button class="btn gold" data-t="new">${ico('plus')} قدّم طلب تغطية</button></div>`;
+  } else if (tab === 'new') {
+    body = `<div class="alert72"><b>72</b><span>ساعة على الأقل بين تقديم الطلب وموعد الفعالية. الطلبات الأقرب لا تُقبل.</span></div>
+  <form class="card" id="f"><label>اسم الفعالية</label><input name="event_name" required maxlength="150"><div class="row"><div><label>الجهة المنظمة</label><input name="organizer_name" required></div><div><label>هاتف المسؤول</label><input name="organizer_phone" type="tel" dir="ltr" required></div></div>
+  <div class="row"><div><label>موعد الفعالية</label><input type="datetime-local" name="event_date" min="${min}" required></div><div><label>المكان</label><input name="location"></div></div>
+  <div id="warn" class="tg"></div><label>نوع التغطية</label><div class="chk">${meta.coverage.map(c => `<label><input type="checkbox" name="cov" value="${esc(c)}">${ico(COVI[c] || 'star', 16)} ${esc(c)}</label>`).join('')}</div>
+  <label>ملاحظات</label><textarea name="notes" maxlength="1000" style="min-height:80px"></textarea><input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:14px">إرسال الطلب</button></form>`;
+  } else body = `<div class="card"><b>أدخل رقم المتابعة</b><div class="row" style="margin-top:8px"><input id="tn" placeholder="MR-XXXXXX" dir="ltr"><button class="btn alt" id="tb" style="flex:0">تحقق</button></div><div id="rs"></div></div>`;
+  shell(`<h1>التغطية الإعلامية</h1><p class="sub">شاهد ما يغطيه المكتب الإعلامي، أو اطلب تغطية لفعاليتك.</p>${tabs}${body}`, '#/request');
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { request.tab = b.dataset.t; request(); });
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { request.f = b.dataset.f; request(); });
+  if (tab === 'new') { const f = $('#f'); f.event_date.oninput = () => { const h = (new Date(f.event_date.value) - Date.now()) / 36e5; $('#warn').textContent = h < 72 ? `الموعد بعد ${Math.max(0, Math.floor(h))} ساعة فقط، لا يقبل الطلب` : ''; };
+    f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(f); const b = { event_name: fd.get('event_name'), organizer_name: fd.get('organizer_name'), organizer_phone: fd.get('organizer_phone'), event_date: new Date(fd.get('event_date')).toISOString(), location: fd.get('location'), notes: fd.get('notes'), website: fd.get('website'), coverage_types: fd.getAll('cov') }; try { const r = await api('/api/requests', { method: 'POST', body: b }); shell(`<h1>استلمنا طلبك ✓</h1><div class="card"><p>رقم المتابعة:</p><div class="tk">${esc(r.tracking)}</div><p class="tg">سيتواصل معك المكتب الإعلامي على الرقم الذي أدخلته.</p><a class="btn alt" href="#/request" id="bk">العودة للوحة التغطية</a></div>`, '#/request'); request.tab = 'board'; } catch (er) { flash($('#m'), er.message); } }; }
+  if (tab === 'track') $('#tb').onclick = async () => { try { const r = await api('/api/requests/track?n=' + encodeURIComponent($('#tn').value.trim())); $('#rs').innerHTML = `<div class="msg ok">${esc(r.event_name)}: ${RST[r.approval_status]}</div>`; } catch (e) { flash($('#rs'), e.message); } };
 }
+
+function about() {
+  const B = [['voice', 'صوتك بدون خوف', 'ترسل استفساراً أو اقتراحاً أو شكوى بدون اسم. تأخذ رقم تذكرة وتتابع الرد بنفسك.'], ['chat', 'أجوبة رسمية مرة وحدة', 'كل سؤال يُجاب عليه ويُنشر (بدون هوية صاحبه)، فما تحتاج تسأل نفس السؤال مرتين.'], ['cal', 'كل الفعاليات بمكان واحد', 'رزنامة الجامعة والكليات والنوادي، مع تذكير وإضافة لتقويم هاتفك بضغطة.'], ['cam', 'تغطية لفعاليتك', 'كلية أو نادي؟ اطلب مصوراً أو محرراً أو بوستراً، وتابع حالة الطلب.']];
+  shell(`<section class="hero"><div class="hi">${ico('info', 16)} عن المنصة</div><h1>ليش بوابة الزيتونة؟</h1><p>مكان واحد يربط الطالب بالجامعة: يسمع صوته، يعرف شو صاير، ويشوف تغطية فعالياته.</p><a class="btn gold" href="#/voice">${ico('voice')} أرسل رسالتك الآن</a></section>
+  <h2>${ico('star')} شو بتستفيد؟</h2><div class="ab">${B.map(([i, t, d]) => `<div class="tile"><div class="ic">${ico(i)}</div><b>${t}</b><span>${d}</span></div>`).join('')}</div>
+  <h2>${ico('check')} كيف تشتغل؟ خطوة بخطوة</h2><div class="card"><div class="tl">
+  <div><b>1. اكتب رسالتك</b>اختر النوع والكلية. المنصة تقترح عليك النوع وتدلك إذا السؤال مجاب سابقاً.</div>
+  <div><b>2. احفظ رقم التذكرة</b>هو مفتاحك الوحيد. ما نطلب اسمك ولا رقمك.</div>
+  <div><b>3. المكتب الإعلامي يراجع</b>تُحوَّل للعمادة أو الكلية المعنية عند الحاجة.</div>
+  <div><b>4. يصلك الرد الرسمي</b>تتابعه من صفحة التتبّع، وإذا يهم الجميع يُنشر في «أنت تسأل».</div></div></div>
+  <h2>${ico('lock')} وعدنا بخصوصيتك</h2><div class="card"><ul style="margin:0;padding-inline-start:20px"><li>الإرسال مجهول افتراضياً. وسيلة التواصل اختيارية ولا يراها أحد خارج المكتب.</li><li>لا نحفظ اسمك ولا بريدك.</li><li>الأسئلة المنشورة تظهر بدون أي معلومة عن صاحبها.</li><li>الحماية من الإزعاج تعمل تلقائياً بدون جمع هويتك.</li></ul></div>
+  <h2>${ico('cam')} للكليات والنوادي</h2><div class="card"><p style="margin-top:0">قدّم طلب التغطية قبل فعاليتك بـ <b>72 ساعة</b>، وتابع حالة الطلب (موافقة ثم تكليف ثم تمت التغطية) من لوحة التغطية العامة.</p><a class="btn alt" href="#/request">لوحة التغطية</a></div>
+  <h2>أسئلة سريعة</h2>${[['هل يعرف أحد أني أنا صاحب الرسالة؟', 'لا. ما في اسم ولا حساب. فقط رقم التذكرة الذي يظهر لك.'], ['شو لو نسيت رقم التذكرة؟', 'احفظه بصورة أو رسالة لنفسك. بدونه ما في طريقة لربط الرسالة بك، وهذا لحمايتك.'], ['كم يأخذ الرد؟', 'عادة خلال أيام العمل. الحالة تتحدث على صفحة التتبّع: وصلت، قيد المراجعة، تم التحويل، تم الرد.'], ['هل أقدر أثبّت المنصة كتطبيق؟', 'نعم، من «إضافة إلى الشاشة الرئيسية» في المتصفح. تشتغل مثل تطبيق عادي.']].map(([q, a]) => `<details class="card faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}`, '#/about');
+}
+
 const evCard = e => { const d = new Date(e.start_time); return `<div class="card ev"><div class="date"><b>${d.getDate()}</b><small>${MONTHS[d.getMonth()]}</small></div><div style="flex:1"><b>${esc(e.title)}</b> ${e.status !== 'upcoming' ? `<span class="badge ${e.status}">${ESTAT[e.status]}</span>` : ''}<div class="meta">${DAYS[d.getDay()]} · ${fmtT(e.start_time)} – ${fmtT(e.end_time)} · ${esc(e.location)} · ${esc(e.faculty)}${e.organizer ? ' · ' + esc(e.organizer) : ''}</div><p style="margin:6px 0">${esc(e.description)}</p>${e.poster_url ? `<img class="poster" src="${esc(e.poster_url)}" alt="">` : ''}<div class="row" style="margin-top:8px"><a class="btn sm alt" href="/api/events/${e.id}.ics">＋ أضف إلى تقويمي</a>${e.registration_url ? `<a class="btn sm" target="_blank" rel="noopener" href="${esc(e.registration_url)}">التسجيل</a>` : ''}</div></div></div>`; };
 const bindEv = () => {};
 
@@ -44,6 +151,15 @@ function voice() {
   <div id="ci" hidden><label>وسيلة تواصل (اختياري، لا تظهر لأحد خارج المكتب)</label><input name="contact_info" maxlength="120"></div>
   <input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:12px">إرسال</button></form>
   <div class="card"><b>تتبّع تذكرة</b><div class="row" style="margin-top:6px"><input id="tn" placeholder="مثال: ZU-2026-0004-A1B2" dir="ltr"><button class="btn alt" id="tb" style="flex:0">تتبّع</button></div></div>`, '#/voice');
+  const KW = { complaint: ['شكوى', 'مشكلة', 'ظلم', 'سيء', 'تأخر', 'مخالفة', 'إهمال', 'غير عادل'], suggestion: ['اقترح', 'أقترح', 'نقترح', 'أتمنى', 'فكرة', 'ممكن', 'يفضل', 'بدنا'], technical: ['الموقع', 'التطبيق', 'الإنترنت', 'الانترنت', 'حسابي', 'كلمة المرور', 'الدخول', 'المنصة', 'لا يعمل'], inquiry: ['كيف', 'متى', 'أين', 'هل', 'كم', 'شو', 'وين', '؟'] };
+  const hintEl = document.createElement('div'); $('#f textarea').after(hintEl); let ht;
+  $('#f textarea').addEventListener('input', e => { clearTimeout(ht); ht = setTimeout(async () => { const t = e.target.value; if (t.length < 12) { hintEl.innerHTML = ''; return; }
+    let best = null, bn = 0; for (const [k, w] of Object.entries(KW)) { const n = w.filter(x => t.includes(x)).length; if (n > bn) { bn = n; best = k; } }
+    if (best && f.category.value !== best) { f.category.value = best; }
+    const words = [...new Set(t.replace(/[^\u0600-\u06FFa-zA-Z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 4))].sort((a, b) => b.length - a.length).slice(0, 3);
+    const seen = new Map(); for (const w of words) { try { (await api('/api/faq?q=' + encodeURIComponent(w))).forEach(x => seen.set(x.ticket_number, x)); } catch {} }
+    const m = [...seen.values()].slice(0, 2);
+    hintEl.innerHTML = (best && bn ? `<div class="hint">${ico('star', 18)}<div>اقتراح ذكي: صنّفنا رسالتك «${esc(meta.categories[best])}». تقدر تغيّره.</div></div>` : '') + (m.length ? `<div class="hint">${ico('chat', 18)}<div>ربما سؤالك مجاب سابقاً:${m.map(x => `<a href="#/faq">${esc(x.question)}</a>`).join('')}</div></div>` : ''); }, 600); });
   const f = $('#f'); f.anon.onchange = () => $('#ci').hidden = f.anon.checked; $('#tb').onclick = () => location.hash = '#/track/' + encodeURIComponent($('#tn').value.trim());
   f.onsubmit = async e => { e.preventDefault(); const b = Object.fromEntries(new FormData(f)); b.is_anonymous = f.anon.checked; delete b.anon; try { const r = await api('/api/tickets', { method: 'POST', body: b }); shell(`<h1>وصلت رسالتك ✓</h1><div class="card"><p>احتفظ برقم التذكرة لمتابعتها دون كشف هويتك:</p><div class="tk">${esc(r.ticket_number)}</div><p class="tg">لن يظهر الرقم مرة ثانية. صوّر الشاشة أو انسخه.</p><a class="btn" href="#/track/${encodeURIComponent(r.ticket_number)}">تتبّع الآن</a></div>`, '#/voice'); } catch (er) { flash($('#m'), er.message); } };
 }
@@ -75,19 +191,6 @@ async function calendar() {
   if ($('#pv')) { $('#pv').onclick = () => { calState.m--; if (calState.m < 0) { calState.m = 11; calState.y--; } calendar(); }; $('#nx').onclick = () => { calState.m++; if (calState.m > 11) { calState.m = 0; calState.y++; } calendar(); }; }
   document.querySelectorAll('.cal em').forEach(x => x.onclick = () => { const e = all.find(z => z.id == x.dataset.id); alert(`${e.title}\n${fmtD(e.start_time)} ${fmtT(e.start_time)}\n${e.location}`); });
 }
-function request() {
-  const min = loc(Date.now() + 72 * 36e5);
-  shell(`<h1>طلب تغطية إعلامية</h1><p class="sub">للكليات والأندية. يجب تقديم الطلب قبل الفعالية بـ <b>72 ساعة</b> على الأقل.</p>
-  <form class="card" id="f"><label>اسم الفعالية</label><input name="event_name" required maxlength="150"><div class="row"><div><label>الجهة المنظمة</label><input name="organizer_name" required></div><div><label>هاتف المسؤول</label><input name="organizer_phone" type="tel" dir="ltr" required></div></div>
-  <div class="row"><div><label>موعد الفعالية</label><input type="datetime-local" name="event_date" min="${min}" required></div><div><label>المكان</label><input name="location"></div></div>
-  <div id="warn" class="tg"></div><label>نوع التغطية</label><div class="chk">${meta.coverage.map(c => `<label><input type="checkbox" name="cov" value="${esc(c)}"> ${esc(c)}</label>`).join('')}</div>
-  <label>ملاحظات</label><textarea name="notes" maxlength="1000" style="min-height:80px"></textarea><input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:12px">إرسال الطلب</button></form>
-  <div class="card"><b>متابعة طلب</b><div class="row" style="margin-top:6px"><input id="tn" placeholder="MR-XXXXXX" dir="ltr"><button class="btn alt" id="tb" style="flex:0">تحقق</button></div><div id="rs"></div></div>`, '#/request');
-  const f = $('#f'); f.event_date.oninput = () => { const h = (new Date(f.event_date.value) - Date.now()) / 36e5; $('#warn').textContent = h < 72 ? `الموعد بعد ${Math.max(0, Math.floor(h))} ساعة فقط، لا يقبل الطلب` : ''; };
-  $('#tb').onclick = async () => { try { const r = await api('/api/requests/track?n=' + encodeURIComponent($('#tn').value.trim())); $('#rs').innerHTML = `<div class="msg ok">${esc(r.event_name)}: ${RST[r.approval_status]}</div>`; } catch (e) { flash($('#rs'), e.message); } };
-  f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(f); const b = { event_name: fd.get('event_name'), organizer_name: fd.get('organizer_name'), organizer_phone: fd.get('organizer_phone'), event_date: new Date(fd.get('event_date')).toISOString(), location: fd.get('location'), notes: fd.get('notes'), website: fd.get('website'), coverage_types: fd.getAll('cov') }; try { const r = await api('/api/requests', { method: 'POST', body: b }); shell(`<h1>استلمنا طلبك ✓</h1><div class="card"><p>رقم المتابعة:</p><div class="tk">${esc(r.tracking)}</div><p class="tg">سيتواصل معك المكتب الإعلامي على الرقم الذي أدخلته.</p></div>`, '#/request'); } catch (er) { flash($('#m'), er.message); } };
-}
-
 // ---------- admin ----------
 let A = { tab: 'tickets', tf: '' };
 function login(msg) {
@@ -96,15 +199,15 @@ function login(msg) {
 }
 async function admin() {
   if (!meta.me) return login();
-  const perms = { super_admin: ['tickets', 'events', 'requests', 'stats', 'users'], media_editor: ['tickets', 'events', 'stats'], coordinator: ['requests', 'events', 'stats'] }[meta.me.role];
+  const perms = { super_admin: ['tickets', 'events', 'requests', 'stats', 'users', 'brand'], media_editor: ['tickets', 'events', 'stats'], coordinator: ['requests', 'events', 'stats'] }[meta.me.role];
   if (!perms.includes(A.tab)) A.tab = perms[0];
-  const names = { tickets: 'التذاكر', events: 'الرزنامة', requests: 'طلبات التغطية', stats: 'الإحصائيات', users: 'الفريق' };
+  const names = { tickets: 'التذاكر', events: 'الرزنامة', requests: 'طلبات التغطية', stats: 'الإحصائيات', users: 'الفريق', brand: 'الهوية والشعار' };
   shell(`<h1>لوحة المكتب الإعلامي</h1><p class="sub">${esc(meta.me.full_name)} · ${ROLE[meta.me.role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw">تغيير كلمة المرور</a></p>
   <div class="tabs">${perms.map(p => `<button data-t="${p}" class="${A.tab === p ? 'on' : ''}">${names[p]}</button>`).join('')}</div><div id="pane">...</div>`, '#/admin');
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { A.tab = b.dataset.t; admin(); });
   $('#lo').onclick = async e => { e.preventDefault(); await api('/api/logout', { method: 'POST' }); meta.me = null; location.hash = '#/'; };
   $('#pw').onclick = async e => { e.preventDefault(); const p = prompt('كلمة المرور الجديدة (8 أحرف على الأقل)'); if (p) try { await api('/api/password', { method: 'POST', body: { password: p } }); alert('تم'); } catch (er) { alert(er.message); } };
-  try { await { tickets: aTickets, events: aEvents, requests: aRequests, stats: aStats, users: aUsers }[A.tab](); } catch (e) { $('#pane').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  try { await { tickets: aTickets, events: aEvents, requests: aRequests, stats: aStats, users: aUsers, brand: aBrand }[A.tab](); } catch (e) { $('#pane').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
 }
 async function aTickets() {
   const all = await api('/api/admin/tickets'); const list = all.filter(t => !A.tf || t.status === A.tf);
@@ -165,11 +268,20 @@ async function aUsers() {
   $('#uf').onsubmit = async e => { e.preventDefault(); try { await api('/api/admin/users', { method: 'POST', body: Object.fromEntries(new FormData($('#uf'))) }); aUsers(); } catch (er) { flash($('#m'), er.message); } };
 }
 
+async function aBrand() {
+  const has = !!meta.logo;
+  $('#pane').innerHTML = `<div class="card"><h3 style="margin-top:0">شعار جامعة الزيتونة</h3><p class="sub">يظهر في رأس الموقع وأيقونة التطبيق على الهاتف. PNG أو JPG أو WebP حتى 2MB، يفضل مربع بخلفية شفافة.</p>
+  <div class="brandbox"><img src="${esc(LOGO())}" alt="" id="lp"><div><div class="tg">${has ? 'الشعار الحالي (مرفوع)' : 'لا يوجد شعار مرفوع، يُستخدم شعار مؤقت'}</div>
+  <div class="row" style="margin-top:10px;flex-wrap:nowrap"><label class="btn" style="margin:0;cursor:pointer">${ico('plus', 16)} ${has ? 'استبدال الشعار' : 'رفع الشعار'}<input type="file" id="lf" accept="image/png,image/jpeg,image/webp" hidden></label>${has ? `<button class="btn red" id="ld">حذف الشعار</button>` : ''}</div><div id="lm"></div></div></div></div>`;
+  $('#lf').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await api('/api/admin/logo', { method: 'POST', body: f, headers: { 'content-type': f.type } }); await loadMeta(); admin(); } catch (er) { flash($('#lm'), er.message); } };
+  if ($('#ld')) $('#ld').onclick = async () => { if (confirm('حذف الشعار والرجوع للشعار المؤقت؟')) { await api('/api/admin/logo', { method: 'DELETE' }); await loadMeta(); admin(); } };
+}
+
 // ---------- router ----------
 async function loadMeta() { meta = await api('/api/meta'); }
 async function route() {
   const h = location.hash || '#/'; scrollTo(0, 0);
-  try { if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/calendar': calendar, '#/request': request, '#/admin': admin }[h] || home; await fn(); }
+  try { if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/calendar': calendar, '#/request': request, '#/about': about, '#/admin': admin }[h] || home; await fn(); }
   catch (e) { shell(`<div class="msg err">${esc(e.message)}</div>`, h); }
 }
 window.addEventListener('hashchange', route);

@@ -9,13 +9,31 @@ const PORT = +process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.resolve('data');
 const PUB = path.resolve('public');
 fs.mkdirSync(path.join(DATA, 'uploads'), { recursive: true });
+const SB = process.env.SUPABASE_URL, SBK = process.env.SUPABASE_KEY;
+const sbh = { apikey: SBK, ...(SBK && !SBK.startsWith('sb_') ? { authorization: 'Bearer ' + SBK } : {}), 'content-type': 'application/json' };
+if (SB && SBK && !fs.existsSync(path.join(DATA, 'zu.db'))) {
+  try {
+    const r = await fetch(SB + '/rest/v1/zu_snapshot?id=eq.1&select=data', { headers: sbh });
+    const j = await r.json();
+    if (j[0]?.data) { const o = JSON.parse(j[0].data); fs.writeFileSync(path.join(DATA, 'zu.db'), Buffer.from(o.db, 'base64')); for (const [n, b] of Object.entries(o.up || {})) fs.writeFileSync(path.join(DATA, 'uploads', path.basename(n)), Buffer.from(b, 'base64')); console.log('restored snapshot'); }
+  } catch (e) { console.log('restore failed', e.message); }
+}
 const db = new DatabaseSync(path.join(DATA, 'zu.db'));
+let snapT = null;
+const snapshot = () => { if (!SB || !SBK) return; clearTimeout(snapT); snapT = setTimeout(async () => { try {
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  const up = {}; for (const n of fs.readdirSync(path.join(DATA, 'uploads'))) up[n] = fs.readFileSync(path.join(DATA, 'uploads', n)).toString('base64');
+  const data = JSON.stringify({ db: fs.readFileSync(path.join(DATA, 'zu.db')).toString('base64'), up });
+  const r = await fetch(SB + '/rest/v1/zu_snapshot', { method: 'POST', headers: { ...sbh, prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }) });
+  console.log('snapshot', r.status);
+} catch (e) { console.log('snapshot failed', e.message); } }, 3000); };
 db.exec(`
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, full_name TEXT, email TEXT UNIQUE, role TEXT, pass TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS sessions(sid TEXT PRIMARY KEY, user_id INTEGER, created_at TEXT);
 CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, ticket_number TEXT UNIQUE, category TEXT, faculty TEXT, academic_year INTEGER, message TEXT, is_anonymous INTEGER DEFAULT 1, contact_info TEXT, status TEXT DEFAULT 'new', official_reply TEXT, is_public INTEGER DEFAULT 0, public_question TEXT, created_at TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, title TEXT, description TEXT, organizer TEXT, faculty TEXT, location TEXT, start_time TEXT, end_time TEXT, registration_url TEXT, poster_url TEXT, status TEXT DEFAULT 'upcoming', created_by INTEGER);
+CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS media_requests(id INTEGER PRIMARY KEY, event_name TEXT, organizer_name TEXT, organizer_phone TEXT, event_date TEXT, location TEXT, coverage_types TEXT, notes TEXT, approval_status TEXT DEFAULT 'pending', assigned_member INTEGER, tracking TEXT, created_at TEXT);
 `);
 const now = () => new Date().toISOString();
@@ -41,12 +59,28 @@ if (!db.prepare('SELECT 1 FROM users').get()) {
   e.run('مسابقة البرمجة الجامعية', 'فرق من ثلاثة طلاب، جوائز للفائزين.', 'نادي التقنية', 'كلية الهندسة المعلوماتية', 'مخبر الحاسوب', d(5, 9), d(5, 17), '', 'upcoming');
   e.run('ندوة حقوق الطالب', 'حوار مفتوح مع عمادة الكلية.', 'كلية الحقوق', 'كلية الحقوق', 'قاعة المؤتمرات', d(9, 11), d(9, 13), '', 'upcoming');
   e.run('معرض المشاريع الطلابية', 'عرض مشاريع التخرج لجميع الكليات.', 'كلية الهندسة المعلوماتية', 'عام', 'الساحة الرئيسية', d(14, 10), d(14, 16), '', 'upcoming');
+  const us = db.prepare('INSERT INTO users(full_name,email,role,pass,created_at) VALUES(?,?,?,?,?)');
+  us.run('سارة العلي', 'sara@zu.local', 'media_editor', hash(crypto.randomBytes(9).toString('hex')), now());
+  us.run('محمد الحلبي', 'mohammad@zu.local', 'coordinator', hash(crypto.randomBytes(9).toString('hex')), now());
+  us.run('ليلى درويش', 'layla@zu.local', 'media_editor', hash(crypto.randomBytes(9).toString('hex')), now());
+  const mr = db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,approval_status,assigned_member,tracking,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+  const dd = (days, h) => { const t = new Date(Date.now() + days * 864e5); t.setHours(h, 0, 0, 0); return t.toISOString(); };
+  const C = a => JSON.stringify(a);
+  mr.run('حفل استقبال الطلاب الجدد', 'عمادة شؤون الطلبة', '0900000001', dd(-12, 11), 'المدرج الرئيسي', C(['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي']), 'تغطية كاملة مع مقابلات سريعة.', 'completed', 2, 'MR-DEMO01', dd(-20, 9));
+  mr.run('معرض الخط العربي', 'معهد التصميم الجرافيكي', '0900000002', dd(-7, 10), 'الرواق الغربي', C(['تصوير فوتوغرافي','تصميم بوستر']), '', 'completed', 4, 'MR-DEMO02', dd(-15, 9));
+  mr.run('بطولة كرة الطاولة بين الكليات', 'النادي الرياضي', '0900000003', dd(-3, 15), 'الصالة الرياضية', C(['فيديو ريلز','خبر صحفي']), '', 'completed', 2, 'MR-DEMO03', dd(-10, 9));
+  mr.run('يوم المهنة السنوي', 'عمادة شؤون الطلبة', '0900000004', dd(2, 10), 'المدرج الرئيسي', C(['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي','تصميم بوستر']), 'يرجى تغطية أجنحة الشركات.', 'assigned', 4, 'MR-DEMO04', dd(-6, 9));
+  mr.run('مسابقة البرمجة الجامعية', 'نادي التقنية', '0900000005', dd(5, 9), 'مخبر الحاسوب', C(['فيديو ريلز','خبر صحفي']), '', 'assigned', 2, 'MR-DEMO05', dd(-4, 9));
+  mr.run('ندوة حقوق الطالب', 'كلية الحقوق', '0900000006', dd(9, 11), 'قاعة المؤتمرات', C(['تصوير فوتوغرافي','خبر صحفي']), '', 'approved', null, 'MR-DEMO06', dd(-2, 9));
+  mr.run('معرض المشاريع الطلابية', 'كلية الهندسة المعلوماتية', '0900000007', dd(14, 10), 'الساحة الرئيسية', C(['تصوير فوتوغرافي','فيديو ريلز']), '', 'pending', null, 'MR-DEMO07', dd(-1, 9));
+  mr.run('ورشة الدعم النفسي الأولي', 'نادي الإرشاد', '0900000008', dd(3, 12), 'قاعة 204', C(['خبر صحفي']), '', 'pending', null, 'MR-DEMO08', now());
   const t = db.prepare('INSERT INTO tickets(ticket_number,category,faculty,academic_year,message,status,official_reply,is_public,public_question,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
   t.run('ZU-2026-0001-DEMO','inquiry','عام',2,'كيف أحصل على كشف علامات رسمي؟','published_faq','يمكنك طلب كشف العلامات من شؤون الطلبة (الطابق الأول) خلال أوقات الدوام، ويُسلَّم خلال يومي عمل.',1,'كيف أحصل على كشف علامات رسمي؟',now(),now());
   t.run('ZU-2026-0002-DEMO','inquiry','عام',1,'متى تبدأ فترة تسجيل المواد؟','published_faq','يُعلن الموعد في بوابة التسجيل وعلى صفحات الجامعة قبل بداية كل فصل بأسبوعين.',1,'متى تبدأ فترة تسجيل المواد؟',now(),now());
   t.run('ZU-2026-0003-DEMO','suggestion','كلية الهندسة المعلوماتية',3,'نقترح زيادة عدد مقاعد الدراسة في المكتبة وقت الامتحانات.','in_review',null,0,null,now(),now());
 }
 
+snapshot();
 // ---------- helpers ----------
 const rate = new Map();
 const limited = (ip, key, max, winMs) => { const k = key + ip, t = Date.now(); const a = (rate.get(k) || []).filter(x => t - x < winMs); a.push(t); rate.set(k, a); return a.length > max; };
@@ -60,7 +94,7 @@ const notify = async text => { const tk = process.env.TG_TOKEN, ch = process.env
 const ip = req => (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
 const icsDate = s => new Date(s).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
 const icsEsc = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const mime = { '.ttf': 'font/ttf', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const publicTicket = t => ({ ticket_number: t.ticket_number, category: t.category, faculty: t.faculty, status: t.status, official_reply: t.status === 'new' || t.status === 'in_review' || t.status === 'forwarded' ? (t.official_reply || null) : t.official_reply, created_at: t.created_at, updated_at: t.updated_at });
 
 // ---------- api ----------
@@ -68,7 +102,12 @@ async function api(req, res, url) {
   const p = url.pathname, m = req.method, u = user(req), I = ip(req);
   const need = perm => { if (!can(u, perm)) { send(res, u ? 403 : 401, { error: u ? 'ليس لديك صلاحية' : 'يلزم تسجيل الدخول' }); return false; } return true; };
 
-  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, telegram: !!process.env.TG_TOKEN });
+  const logo = () => db.prepare("SELECT v FROM settings WHERE k='logo'").get()?.v || null;
+  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, telegram: !!process.env.TG_TOKEN, logo: logo(), persistent: !!(SB && SBK) });
+  if (p === '/api/pulse') {
+    const c = q => db.prepare(q).get().c;
+    return send(res, 200, { tickets: c('SELECT COUNT(*) c FROM tickets'), answered: c("SELECT COUNT(*) c FROM tickets WHERE status IN ('resolved','published_faq')"), faq: c("SELECT COUNT(*) c FROM tickets WHERE status='published_faq'"), events: c("SELECT COUNT(*) c FROM events WHERE status!='cancelled' AND end_time>=?".replace('?', "'" + now() + "'")), covered: c("SELECT COUNT(*) c FROM media_requests WHERE approval_status='completed'") });
+  }
   if (p === '/api/login' && m === 'POST') {
     if (limited(I, 'login', 8, 600000)) return send(res, 429, { error: 'محاولات كثيرة، حاول لاحقاً' });
     const b = await json(req); const r = b && db.prepare('SELECT * FROM users WHERE email=?').get(str(b.email, 100).toLowerCase());
@@ -123,6 +162,12 @@ async function api(req, res, url) {
     notify(`🎥 طلب تغطية إعلامية جديد\n${name}\nالجهة: ${org}\nالموعد: ${d.toLocaleString('ar')}\nالنوع: ${cov.join('، ')}\nرقم: ${tr}`);
     return send(res, 200, { tracking: tr });
   }
+  if (p === '/api/coverage') {
+    const rows = db.prepare("SELECT r.event_name,r.organizer_name,r.event_date,r.location,r.coverage_types,r.approval_status,r.created_at,u.full_name an FROM media_requests r LEFT JOIN users u ON u.id=r.assigned_member ORDER BY r.event_date DESC").all();
+    const items = rows.filter(r => r.approval_status !== 'pending').map(r => ({ event_name: r.event_name, organizer: r.organizer_name, event_date: r.event_date, location: r.location, types: JSON.parse(r.coverage_types), status: r.approval_status, member: r.an ? r.an.split(' ')[0] : null }));
+    const t = db.prepare('SELECT COUNT(*) c FROM users WHERE role!=?').get('x').c;
+    return send(res, 200, { items, stats: { total: rows.length, completed: rows.filter(r => r.approval_status === 'completed').length, upcoming: items.filter(r => r.status !== 'completed').length, pending: rows.length - items.length, team: t } });
+  }
   if (p === '/api/requests/track') { if (limited(I, 'rtrk', 30, 600000)) return send(res, 429, {}); const r = db.prepare('SELECT event_name,approval_status,event_date,tracking FROM media_requests WHERE tracking=?').get(str(url.searchParams.get('n'), 20).toUpperCase()); return r ? send(res, 200, r) : send(res, 404, { error: 'لا يوجد طلب بهذا الرقم' }); }
 
   // ---------- admin ----------
@@ -145,6 +190,14 @@ async function api(req, res, url) {
       if (m === 'POST') { const r = db.prepare('INSERT INTO events(title,description,organizer,faculty,location,start_time,end_time,registration_url,poster_url,status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(...vals, u.id); return send(res, 200, { id: Number(r.lastInsertRowid) }); }
       db.prepare('UPDATE events SET title=?,description=?,organizer=?,faculty=?,location=?,start_time=?,end_time=?,registration_url=?,poster_url=?,status=? WHERE id=?').run(...vals, +mm[1]); return send(res, 200, { ok: true });
     }
+    if (a === 'logo' && m === 'POST') {
+      if (!need('users')) return; const ct = (req.headers['content-type'] || '').split(';')[0]; const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[ct]; if (!ext) return send(res, 400, { error: 'صور PNG أو JPG أو WebP فقط' });
+      const buf = await readBody(req, 2e6).catch(() => null); if (!buf) return send(res, 413, { error: 'الشعار أكبر من 2MB' });
+      const old = logo(); if (old) fs.rmSync(path.join(DATA, old), { force: true });
+      const f = '/uploads/logo-' + Date.now() + ext; fs.writeFileSync(path.join(DATA, f), buf);
+      db.prepare("INSERT INTO settings(k,v) VALUES('logo',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(f); return send(res, 200, { logo: f });
+    }
+    if (a === 'logo' && m === 'DELETE') { if (!need('users')) return; const old = logo(); if (old) fs.rmSync(path.join(DATA, old), { force: true }); db.prepare("DELETE FROM settings WHERE k='logo'").run(); return send(res, 200, { ok: true }); }
     if (a === 'upload' && m === 'POST') {
       if (!need('events')) return; const ct = req.headers['content-type'] || ''; const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[ct]; if (!ext) return send(res, 400, { error: 'صور JPG أو PNG أو WebP فقط' });
       const buf = await readBody(req, 4e6).catch(() => null); if (!buf) return send(res, 413, { error: 'الصورة أكبر من 4MB' });
@@ -183,10 +236,16 @@ async function api(req, res, url) {
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
+    if (req.method !== 'GET' && req.method !== 'HEAD') res.on('finish', snapshot);
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'same-origin');
     if (url.pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD' && !/^application\/json|^image\//.test(req.headers['content-type'] || '') && req.method !== 'DELETE') { /* allow */ }
       return await api(req, res, url);
+    }
+    if (url.pathname === '/manifest.json') {
+      const lg = db.prepare("SELECT v FROM settings WHERE k='logo'").get()?.v; const ty = lg ? { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' }[path.extname(lg)] : null;
+      const man = JSON.parse(fs.readFileSync(path.join(PUB, 'manifest.json'), 'utf8')); if (lg) man.icons = [{ src: lg, sizes: '192x192', type: ty }, { src: lg, sizes: '512x512', type: ty }, { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }];
+      res.writeHead(200, { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache' }); return res.end(JSON.stringify(man));
     }
     let f = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
     let base = PUB; if (f.startsWith('/uploads/')) { base = path.join(DATA); }
