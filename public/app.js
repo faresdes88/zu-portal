@@ -4,7 +4,8 @@ const ST = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded:
 const RST = { pending: 'قيد الانتظار', approved: 'موافق عليه', assigned: 'تم التكليف', completed: 'تمت التغطية' };
 const ESTAT = { upcoming: 'قادمة', ongoing: 'جارية', completed: 'انتهت', cancelled: 'ملغاة' };
 const ROLE = { super_admin: 'مدير', media_editor: 'محرر إعلامي', coordinator: 'منسق', office_media: 'رئيس مكتب الإعلام', office_organization: 'رئيس مكتب التنظيم', office_activities: 'رئيس مكتب الأنشطة', office_archive: 'رئيس مكتب الأرشيف' };
-const covOK = () => !!meta.me;
+const cur = () => meta.me || meta.head;
+const covOK = () => !!cur();
 const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 let meta = { faculties: [], categories: {}, coverage: [], me: null };
@@ -52,7 +53,7 @@ function shell(html, route) {
   $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>الهيئة الطلابية</b><small>جامعة الزيتونة الدولية</small></div></a>
   <nav class="dt">${Lv.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>
   <div class="hb"><a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="الهيئة الطلابية">${ico('shield')}</a></div></div></header>
-  ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق.</div>` : ''}<main>${html}<p class="fnote">منصة الهيئة الطلابية – جامعة الزيتونة الدولية. منصة طلابية، لا تمثّل إدارة الجامعة.</p></main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
+  ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق.</div>` : ''}<main>${html}<p class="fnote">منصة الهيئة الطلابية – جامعة الزيتونة الدولية. منصة طلابية، لا تمثّل إدارة الجامعة.${covOK() ? '' : ' · <a href="#/heads">دخول رؤساء المكاتب</a>'}</p></main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
   document.querySelector('meta[name=theme-color]').content = '#0f7a3a';
 }
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'سهر الليل' : h < 12 ? 'صباح الخير' : h < 17 ? 'نهارك سعيد' : h < 21 ? 'مساء الخير' : 'ليلة هادئة'; };
@@ -98,7 +99,7 @@ async function home() {
 }
 
 async function request() {
-  if (!covOK()) return login('صفحة التغطية لرؤساء مكاتب الهيئة الطلابية فقط. سجّل الدخول بحسابك.');
+  if (!covOK()) return headsLogin('صفحة التغطية لرؤساء المكاتب فقط. سجّل الدخول بحسابك.');
   const tab = request.tab || 'board'; const cov = await api('/api/coverage'); const S = cov.stats;
   const min = loc(Date.now() + 72 * 36e5);
   const tabs = `<div class="tabs">${[['board', 'لوحة التغطية', 'cam'], ['new', 'طلب جديد', 'plus'], ['track', 'طلباتي', 'search']].map(([k, t, i]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${ico(i, 16)}${t}</button>`).join('')}</div>`;
@@ -120,8 +121,9 @@ async function request() {
   <div id="warn" class="tg"></div><label>نوع التغطية</label><div class="chk">${meta.coverage.map(c => `<label><input type="checkbox" name="cov" value="${esc(c)}">${ico(COVI[c] || 'star', 16)} ${esc(c)}</label>`).join('')}</div>
   <label>ملاحظات</label><textarea name="notes" maxlength="1000" style="min-height:80px"></textarea><input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:14px">إرسال الطلب</button></form>`;
   } else { const mine = await api('/api/requests/mine'); body = mine.map(r => `<div class="card"><b>${esc(r.event_name)}</b> <span class="badge ${r.approval_status}">${RST[r.approval_status]}</span> <span class="tg" dir="ltr">${esc(r.tracking)}</span><div class="meta">${fmtD(r.event_date)} ${fmtT(r.event_date)}</div></div>`).join('') || '<div class="empty">لم تقدّم أي طلب بعد.</div>'; }
-  shell(`<h1>التغطية الإعلامية</h1><p class="sub">${esc(meta.me.full_name)} · ${ROLE[meta.me.role]} · <a href="#" id="lo">خروج</a><br>هذه الصفحة لرؤساء مكاتب الهيئة الطلابية فقط: تابع التغطيات وقدّم طلبات التغطية.</p>${tabs}${body}`, '#/request');
-  $('#lo').onclick = async e => { e.preventDefault(); await api('/api/logout', { method: 'POST' }); meta.me = null; location.hash = '#/'; route(); };
+  shell(`<h1>التغطية الإعلامية</h1><p class="sub">${esc(cur().full_name)} · ${ROLE[cur().role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw2">تغيير كلمة المرور</a><br>هذه الصفحة لرؤساء مكاتب الهيئة الطلابية فقط: تابع التغطيات وقدّم طلبات التغطية.</p>${tabs}${body}`, '#/request');
+  $('#lo').onclick = async e => { e.preventDefault(); await api(meta.head ? '/api/heads/logout' : '/api/logout', { method: 'POST' }); meta.me = null; meta.head = null; location.hash = '#/'; route(); };
+  $('#pw2').onclick = async e => { e.preventDefault(); const p = prompt('كلمة المرور الجديدة (8 أحرف على الأقل)'); if (p) try { await api(meta.head ? '/api/heads/password' : '/api/password', { method: 'POST', body: { password: p } }); alert('تم'); } catch (er) { alert(er.message); } };
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { request.tab = b.dataset.t; request(); });
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { request.f = b.dataset.f; request(); });
   if (tab === 'new') { const f = $('#f'); f.event_date.oninput = () => { const h = (new Date(f.event_date.value) - Date.now()) / 36e5; $('#warn').textContent = h < 72 ? `الموعد بعد ${Math.max(0, Math.floor(h))} ساعة فقط، لا يقبل الطلب` : ''; };
@@ -198,7 +200,12 @@ async function calendar() {
 let A = { tab: 'tickets', tf: '' };
 function login(msg) {
   shell(`<h1>دخول الهيئة الطلابية</h1><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/admin');
-  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); if (/^office_/.test(meta.me.role)) { location.hash = '#/request'; return route(); } admin(); } catch (er) { flash($('#m'), er.message); } };
+  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); admin(); } catch (er) { flash($('#m'), er.message); } };
+}
+function headsLogin(msg) {
+  if (meta.head) { location.hash = '#/request'; return request(); }
+  shell(`<h1>بوابة رؤساء المكاتب</h1><p class="sub">دخول خاص برؤساء مكاتب الهيئة الطلابية (الإعلام، التنظيم، الأنشطة، الأرشيف) لصفحة التغطية الإعلامية فقط. هذا الدخول لا يفتح لوحة الإدارة.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/heads');
+  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); location.hash = '#/request'; route(); } catch (er) { flash($('#m'), er.message); } };
 }
 async function admin() {
   if (!meta.me) return login();
@@ -287,7 +294,7 @@ async function aBrand() {
 async function loadMeta() { meta = await api('/api/meta'); }
 async function route() {
   const h = location.hash || '#/'; scrollTo(0, 0);
-  try { if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/calendar': calendar, '#/request': request, '#/about': about, '#/admin': admin }[h] || home; await fn(); }
+  try { if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/calendar': calendar, '#/request': request, '#/about': about, '#/admin': admin, '#/heads': headsLogin }[h] || home; await fn(); }
   catch (e) { shell(`<div class="msg err">${esc(e.message)}</div>`, h); }
 }
 window.addEventListener('hashchange', route);

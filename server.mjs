@@ -93,7 +93,10 @@ const send = (res, code, obj, headers = {}) => { const b = typeof obj === 'strin
 const readBody = (req, max = 1e6) => new Promise((ok, no) => { const c = []; let n = 0; req.on('data', d => { n += d.length; if (n > max) { no(new Error('big')); req.destroy(); } else c.push(d); }); req.on('end', () => ok(Buffer.concat(c))); });
 const json = async req => { try { return JSON.parse((await readBody(req, 2e5)).toString() || '{}'); } catch { return null; } };
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
-const user = req => { const m = /sid=([a-f0-9]+)/.exec(req.headers.cookie || ''); if (!m) return null; return db.prepare('SELECT u.id,u.full_name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.sid=?').get(m[1]) || null; };
+const sess = (req, name) => { const m = new RegExp('(?:^|; )' + name + '=([a-f0-9]+)').exec(req.headers.cookie || ''); if (!m) return null; return db.prepare('SELECT u.id,u.full_name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.sid=?').get(m[1]) || null; };
+const isHead = r => /^office_/.test(r || '');
+const user = req => { const r = sess(req, 'sid'); return r && !isHead(r.role) ? r : null; };
+const headUser = req => { const r = sess(req, 'hsid'); return r && isHead(r.role) ? r : null; };
 const can = (u, p) => u && ROLES[u.role]?.includes(p);
 const notify = async text => { const tk = process.env.TG_TOKEN, ch = process.env.TG_CHAT; if (!tk || !ch) return; try { await fetch(`${process.env.TG_API || "https://api.telegram.org"}/bot${tk}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: ch, text }) }); } catch {} };
 const ip = req => (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
@@ -104,11 +107,13 @@ const publicTicket = t => ({ ticket_number: t.ticket_number, category: t.categor
 
 // ---------- api ----------
 async function api(req, res, url) {
-  const p = url.pathname, m = req.method, u = user(req), I = ip(req);
+  const p = url.pathname, m = req.method, u = user(req), hu = headUser(req), I = ip(req);
   const need = perm => { if (!can(u, perm)) { send(res, u ? 403 : 401, { error: u ? 'ليس لديك صلاحية' : 'يلزم تسجيل الدخول' }); return false; } return true; };
+  const cu = u || hu;
+  const needCov = () => { if (!can(cu, 'coverage')) { send(res, 401, { error: 'يلزم تسجيل الدخول' }); return false; } return true; };
 
   const logo = () => db.prepare("SELECT v FROM settings WHERE k='logo'").get()?.v || null;
-  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, telegram: !!process.env.TG_TOKEN, logo: logo(), persistent: !!(SB && SBK), demo: process.env.DEMO !== '0' });
+  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, head: hu, telegram: !!process.env.TG_TOKEN, logo: logo(), persistent: !!(SB && SBK), demo: process.env.DEMO !== '0' });
   if (p === '/api/health') return send(res, 200, { persistent: !!(SB && SBK), snapshot: snapState });
   if (p === '/api/pulse') {
     const c = q => db.prepare(q).get().c;
@@ -117,10 +122,19 @@ async function api(req, res, url) {
   if (p === '/api/login' && m === 'POST') {
     if (limited(I, 'login', 8, 600000)) return send(res, 429, { error: 'محاولات كثيرة، حاول لاحقاً' });
     const b = await json(req); const r = b && db.prepare('SELECT * FROM users WHERE email=?').get(str(b.email, 100).toLowerCase());
-    if (!r || !verify(String(b.password || ''), r.pass)) return send(res, 401, { error: 'بيانات الدخول غير صحيحة' });
+    if (!r || isHead(r.role) || !verify(String(b.password || ''), r.pass)) return send(res, 401, { error: 'بيانات الدخول غير صحيحة' });
     const sid = crypto.randomBytes(24).toString('hex'); db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sid, r.id, now());
     return send(res, 200, { ok: true }, { 'set-cookie': `sid=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=1209600${process.env.SECURE ? '; Secure' : ''}` });
   }
+  if (p === '/api/heads/login' && m === 'POST') {
+    if (limited(I, 'hlogin', 8, 600000)) return send(res, 429, { error: 'محاولات كثيرة، حاول لاحقاً' });
+    const b = await json(req); const r = b && db.prepare('SELECT * FROM users WHERE email=?').get(str(b.email, 100).toLowerCase());
+    if (!r || !isHead(r.role) || !verify(String(b.password || ''), r.pass)) return send(res, 401, { error: 'بيانات الدخول غير صحيحة' });
+    const sid = crypto.randomBytes(24).toString('hex'); db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sid, r.id, now());
+    return send(res, 200, { ok: true }, { 'set-cookie': `hsid=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=1209600${process.env.SECURE ? '; Secure' : ''}` });
+  }
+  if (p === '/api/heads/logout' && m === 'POST') { const mm = /(?:^|; )hsid=([a-f0-9]+)/.exec(req.headers.cookie || ''); if (mm) db.prepare('DELETE FROM sessions WHERE sid=?').run(mm[1]); return send(res, 200, { ok: true }, { 'set-cookie': 'hsid=; Path=/; Max-Age=0' }); }
+  if (p === '/api/heads/password' && m === 'POST') { if (!hu) return send(res, 401, {}); const b = await json(req); if (!b || String(b.password || '').length < 8) return send(res, 400, { error: 'كلمة المرور 8 أحرف على الأقل' }); db.prepare('UPDATE users SET pass=? WHERE id=?').run(hash(String(b.password)), hu.id); return send(res, 200, { ok: true }); }
   if (p === '/api/logout' && m === 'POST') { const mm = /sid=([a-f0-9]+)/.exec(req.headers.cookie || ''); if (mm) db.prepare('DELETE FROM sessions WHERE sid=?').run(mm[1]); return send(res, 200, { ok: true }, { 'set-cookie': 'sid=; Path=/; Max-Age=0' }); }
   if (p === '/api/password' && m === 'POST') { if (!u) return send(res, 401, {}); const b = await json(req); if (!b || String(b.password || '').length < 8) return send(res, 400, { error: 'كلمة المرور 8 أحرف على الأقل' }); db.prepare('UPDATE users SET pass=? WHERE id=?').run(hash(String(b.password)), u.id); return send(res, 200, { ok: true }); }
 
@@ -157,7 +171,7 @@ async function api(req, res, url) {
 
   // public: media request
   if (p === '/api/requests' && m === 'POST') {
-    if (!need('coverage')) return;
+    if (!needCov()) return;
     if (limited(I, 'rq', 5, 600000)) return send(res, 429, { error: 'طلبات كثيرة، حاول بعد قليل' });
     const b = await json(req); if (!b || b.website) return send(res, 400, { error: 'طلب غير صالح' });
     const d = new Date(b.event_date); if (isNaN(d)) return send(res, 400, { error: 'حدد تاريخ الفعالية ووقتها' });
@@ -166,20 +180,20 @@ async function api(req, res, url) {
     if (name.length < 3 || org.length < 2 || ph.replace(/\D/g, '').length < 7) return send(res, 400, { error: 'أكمل اسم الفعالية والجهة المنظمة ورقم الهاتف' });
     const cov = (Array.isArray(b.coverage_types) ? b.coverage_types : []).filter(x => COVER.includes(x)); if (!cov.length) return send(res, 400, { error: 'اختر نوع تغطية واحداً على الأقل' });
     const tr = 'MR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
-    db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,tracking,created_at,submitted_by,office) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(name, org, ph, d.toISOString(), str(b.location, 150), JSON.stringify(cov), str(b.notes, 1000), tr, now(), u.id, OFFICE[u.role] || null);
+    db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,tracking,created_at,submitted_by,office) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(name, org, ph, d.toISOString(), str(b.location, 150), JSON.stringify(cov), str(b.notes, 1000), tr, now(), cu.id, OFFICE[cu.role] || null);
     if (!(await flush())) { db.prepare('DELETE FROM media_requests WHERE tracking=?').run(tr); return send(res, 503, { error: 'تعذر حفظ طلبك الآن ولم يُسجَّل. حاول بعد قليل.' }); }
     notify(`طلب تغطية جديد ${tr}`);
     return send(res, 200, { tracking: tr });
   }
   if (p === '/api/coverage') {
-    if (!need('coverage')) return;
+    if (!needCov()) return;
     const rows = db.prepare("SELECT r.event_name,r.organizer_name,r.event_date,r.location,r.coverage_types,r.approval_status,r.created_at,u.full_name an FROM media_requests r LEFT JOIN users u ON u.id=r.assigned_member ORDER BY r.event_date DESC").all();
     const items = rows.filter(r => r.approval_status !== 'pending').map(r => ({ event_name: r.event_name, organizer: r.organizer_name, event_date: r.event_date, location: r.location, types: JSON.parse(r.coverage_types), status: r.approval_status, member: r.an ? r.an.split(' ')[0] : null }));
     const t = db.prepare('SELECT COUNT(*) c FROM users WHERE role!=?').get('x').c;
     return send(res, 200, { items, stats: { total: rows.length, completed: rows.filter(r => r.approval_status === 'completed').length, upcoming: items.filter(r => r.status !== 'completed').length, pending: rows.length - items.length, team: t } });
   }
-  if (p === '/api/requests/mine') { if (!need('coverage')) return; return send(res, 200, db.prepare('SELECT event_name,approval_status,event_date,tracking,office,created_at FROM media_requests WHERE submitted_by=? ORDER BY created_at DESC').all(u.id)); }
-  if (p === '/api/requests/track') { if (!need('coverage')) return; if (limited(I, 'rtrk', 30, 600000)) return send(res, 429, {}); const r = db.prepare('SELECT event_name,approval_status,event_date,tracking FROM media_requests WHERE tracking=? AND (submitted_by=? OR ?)').get(str(url.searchParams.get('n'), 20).toUpperCase(), u.id, can(u, 'requests') ? 1 : 0); return r ? send(res, 200, r) : send(res, 404, { error: 'لا يوجد طلب بهذا الرقم' }); }
+  if (p === '/api/requests/mine') { if (!needCov()) return; return send(res, 200, db.prepare('SELECT event_name,approval_status,event_date,tracking,office,created_at FROM media_requests WHERE submitted_by=? ORDER BY created_at DESC').all(cu.id)); }
+  if (p === '/api/requests/track') { if (!needCov()) return; if (limited(I, 'rtrk', 30, 600000)) return send(res, 429, {}); const r = db.prepare('SELECT event_name,approval_status,event_date,tracking FROM media_requests WHERE tracking=? AND (submitted_by=? OR ?)').get(str(url.searchParams.get('n'), 20).toUpperCase(), cu.id, can(cu, 'requests') ? 1 : 0); return r ? send(res, 200, r) : send(res, 404, { error: 'لا يوجد طلب بهذا الرقم' }); }
 
   // ---------- admin ----------
   if (p.startsWith('/api/admin/')) {
