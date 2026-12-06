@@ -113,3 +113,5 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;
 
 .hl{display:block;height:118px;width:auto;max-width:100%;object-fit:contain;background:#fff;border-radius:18px;padding:10px 16px;margin:0 0 16px}
 .fnote{text-align:center;font-size:12px;color:var(--mu);margin:26px 0 8px}
+
+nav.dt a.hd{border:1.5px solid var(--gold);color:#fff;background:rgba(243,112,65,.18);margin-inline-start:8px;font-weight:700}nav.dt a.hd:hover{background:var(--gold);color:#262626}nav.dt a.hd.on{background:var(--gold);color:#262626}.hb a.hd{border:1.5px solid var(--gold);background:rgba(243,112,65,.25)}
