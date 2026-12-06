@@ -19,14 +19,17 @@ if (SB && SBK && !fs.existsSync(path.join(DATA, 'zu.db'))) {
   } catch (e) { console.log('restore failed', e.message); }
 }
 const db = new DatabaseSync(path.join(DATA, 'zu.db'));
-let snapT = null;
-const snapshot = () => { if (!SB || !SBK) return; clearTimeout(snapT); snapT = setTimeout(async () => { try {
+let snapT = null, snapQ = Promise.resolve(), snapState = { ok: null, at: null, err: null, dirty: false };
+const doSnap = async () => { if (!SB || !SBK) return true; try {
   db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   const up = {}; for (const n of fs.readdirSync(path.join(DATA, 'uploads'))) up[n] = fs.readFileSync(path.join(DATA, 'uploads', n)).toString('base64');
   const data = JSON.stringify({ db: fs.readFileSync(path.join(DATA, 'zu.db')).toString('base64'), up });
-  const r = await fetch(SB + '/rest/v1/zu_snapshot', { method: 'POST', headers: { ...sbh, prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }) });
-  console.log('snapshot', r.status);
-} catch (e) { console.log('snapshot failed', e.message); } }, 3000); };
+  const r = await fetch(SB + '/rest/v1/zu_snapshot', { method: 'POST', headers: { ...sbh, prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }), signal: AbortSignal.timeout(+process.env.SNAP_TIMEOUT_MS || 8000) });
+  if (!r.ok) throw new Error('status ' + r.status);
+  snapState = { ok: true, at: new Date().toISOString(), err: null, dirty: false }; return true;
+} catch (e) { snapState = { ...snapState, ok: false, err: e.message, dirty: true }; console.log('snapshot failed', e.message); return false; } };
+const flush = () => (snapQ = snapQ.then(doSnap));
+const snapshot = () => { if (!SB || !SBK) return; snapState.dirty = true; clearTimeout(snapT); snapT = setTimeout(async () => { if (!(await flush())) { snapT = setTimeout(function retry() { flush().then(ok => { if (!ok) snapT = setTimeout(retry, 20000); }); }, 20000); } }, 3000); };
 db.exec(`
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, full_name TEXT, email TEXT UNIQUE, role TEXT, pass TEXT, created_at TEXT);
@@ -90,7 +93,7 @@ const json = async req => { try { return JSON.parse((await readBody(req, 2e5)).t
 const str = (v, n) => String(v ?? '').trim().slice(0, n);
 const user = req => { const m = /sid=([a-f0-9]+)/.exec(req.headers.cookie || ''); if (!m) return null; return db.prepare('SELECT u.id,u.full_name,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.sid=?').get(m[1]) || null; };
 const can = (u, p) => u && ROLES[u.role]?.includes(p);
-const notify = async text => { const tk = process.env.TG_TOKEN, ch = process.env.TG_CHAT; if (!tk || !ch) return; try { await fetch(`https://api.telegram.org/bot${tk}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: ch, text }) }); } catch {} };
+const notify = async text => { const tk = process.env.TG_TOKEN, ch = process.env.TG_CHAT; if (!tk || !ch) return; try { await fetch(`${process.env.TG_API || "https://api.telegram.org"}/bot${tk}/sendMessage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: ch, text }) }); } catch {} };
 const ip = req => (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').toString().split(',')[0].trim();
 const icsDate = s => new Date(s).toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
 const icsEsc = s => String(s || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
@@ -103,7 +106,8 @@ async function api(req, res, url) {
   const need = perm => { if (!can(u, perm)) { send(res, u ? 403 : 401, { error: u ? 'ليس لديك صلاحية' : 'يلزم تسجيل الدخول' }); return false; } return true; };
 
   const logo = () => db.prepare("SELECT v FROM settings WHERE k='logo'").get()?.v || null;
-  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, telegram: !!process.env.TG_TOKEN, logo: logo(), persistent: !!(SB && SBK) });
+  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, telegram: !!process.env.TG_TOKEN, logo: logo(), persistent: !!(SB && SBK), demo: process.env.DEMO !== '0' });
+  if (p === '/api/health') return send(res, 200, { persistent: !!(SB && SBK), snapshot: snapState });
   if (p === '/api/pulse') {
     const c = q => db.prepare(q).get().c;
     return send(res, 200, { tickets: c('SELECT COUNT(*) c FROM tickets'), answered: c("SELECT COUNT(*) c FROM tickets WHERE status IN ('resolved','published_faq')"), faq: c("SELECT COUNT(*) c FROM tickets WHERE status='published_faq'"), events: c("SELECT COUNT(*) c FROM events WHERE status!='cancelled' AND end_time>=?".replace('?', "'" + now() + "'")), covered: c("SELECT COUNT(*) c FROM media_requests WHERE approval_status='completed'") });
@@ -128,7 +132,8 @@ async function api(req, res, url) {
     const n = db.prepare('SELECT COUNT(*) c FROM tickets').get().c + 1;
     const num = `ZU-${new Date().getFullYear()}-${String(n).padStart(4, '0')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     db.prepare('INSERT INTO tickets(ticket_number,category,faculty,academic_year,message,is_anonymous,contact_info,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(num, category, faculty, Math.min(7, Math.max(1, +b.academic_year || 1)), message, anon, contact, now(), now());
-    notify(`📩 ${CATS[category]} جديد (${faculty})\nرقم: ${num}\n${message.slice(0, 200)}`);
+    if (!(await flush())) { db.prepare('DELETE FROM tickets WHERE ticket_number=?').run(num); return send(res, 503, { error: 'تعذر حفظ رسالتك الآن ولم تُسجَّل. حاول بعد قليل.' }); }
+    notify(`تذكرة جديدة ${num}\nالنوع: ${CATS[category]}`);
     return send(res, 200, { ticket_number: num });
   }
   if (p === '/api/track' && m === 'GET') {
@@ -159,7 +164,8 @@ async function api(req, res, url) {
     const cov = (Array.isArray(b.coverage_types) ? b.coverage_types : []).filter(x => COVER.includes(x)); if (!cov.length) return send(res, 400, { error: 'اختر نوع تغطية واحداً على الأقل' });
     const tr = 'MR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
     db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,tracking,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(name, org, ph, d.toISOString(), str(b.location, 150), JSON.stringify(cov), str(b.notes, 1000), tr, now());
-    notify(`🎥 طلب تغطية إعلامية جديد\n${name}\nالجهة: ${org}\nالموعد: ${d.toLocaleString('ar')}\nالنوع: ${cov.join('، ')}\nرقم: ${tr}`);
+    if (!(await flush())) { db.prepare('DELETE FROM media_requests WHERE tracking=?').run(tr); return send(res, 503, { error: 'تعذر حفظ طلبك الآن ولم يُسجَّل. حاول بعد قليل.' }); }
+    notify(`طلب تغطية جديد ${tr}`);
     return send(res, 200, { tracking: tr });
   }
   if (p === '/api/coverage') {

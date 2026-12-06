@@ -108,3 +108,5 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;
 @media print{header.top,.btn,nav.bt{display:none}}
 .tile b,.cvc h3,.cd h3,.tl b,.rules b{font-family:"IBM Plex Sans Arabic",sans-serif;font-weight:700}
 @media(max-width:760px){.tabs button{padding:6px 12px;font-size:13.5px}.tabs{gap:6px}}
+
+.demo{background:#f6e7b8;color:#5a4410;text-align:center;font-size:13px;padding:6px 14px;font-weight:600;display:flex;gap:6px;justify-content:center;align-items:center;border-bottom:1px solid var(--gold)}

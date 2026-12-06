@@ -50,7 +50,7 @@ function shell(html, route) {
   $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>بوابة الزيتونة</b><small>صوت الطالب · فعاليات · تغطية</small></div></a>
   <nav class="dt">${L.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>
   <div class="hb"><a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="المكتب">${ico('shield')}</a></div></div></header>
-  <main>${html}</main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
+  ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق الرسمي.</div>` : ''}<main>${html}</main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
   document.querySelector('meta[name=theme-color]').content = '#143d2e';
 }
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'سهر الليل' : h < 12 ? 'صباح الخير' : h < 17 ? 'نهارك سعيد' : h < 21 ? 'مساء الخير' : 'ليلة هادئة'; };
@@ -134,7 +134,7 @@ function about() {
   <div><b>2. احفظ رقم التذكرة</b>هو مفتاحك الوحيد. ما نطلب اسمك ولا رقمك.</div>
   <div><b>3. المكتب الإعلامي يراجع</b>تُحوَّل للعمادة أو الكلية المعنية عند الحاجة.</div>
   <div><b>4. يصلك الرد الرسمي</b>تتابعه من صفحة التتبّع، وإذا يهم الجميع يُنشر في «أنت تسأل».</div></div></div>
-  <h2>${ico('lock')} وعدنا بخصوصيتك</h2><div class="card"><ul style="margin:0;padding-inline-start:20px"><li>الإرسال مجهول افتراضياً. وسيلة التواصل اختيارية ولا يراها أحد خارج المكتب.</li><li>لا نحفظ اسمك ولا بريدك.</li><li>الأسئلة المنشورة تظهر بدون أي معلومة عن صاحبها.</li><li>الحماية من الإزعاج تعمل تلقائياً بدون جمع هويتك.</li></ul></div>
+  <h2>${ico('lock')} وعدنا بخصوصيتك</h2><div class="card"><ul style="margin:0;padding-inline-start:20px"><li>الإرسال مجهول افتراضياً: لا نطلب اسمك ولا حسابك. وسيلة التواصل اختيارية.</li><li>عند الإطلاق الرسمي سنعلن بوضوح من يدير الخادم وقاعدة البيانات ومن يصله تنبيه الرسائل، وما يظهر لكل جهة.</li><li>الأسئلة المنشورة تظهر بدون أي معلومة عن صاحبها.</li><li>الحماية من الإزعاج تعمل تلقائياً بدون جمع هويتك.</li></ul></div>
   <h2>${ico('cam')} للكليات والنوادي</h2><div class="card"><p style="margin-top:0">قدّم طلب التغطية قبل فعاليتك بـ <b>72 ساعة</b>، وتابع حالة الطلب (موافقة ثم تكليف ثم تمت التغطية) من لوحة التغطية العامة.</p><a class="btn alt" href="#/request">لوحة التغطية</a></div>
   <h2>أسئلة سريعة</h2>${[['هل يعرف أحد أني أنا صاحب الرسالة؟', 'لا. ما في اسم ولا حساب. فقط رقم التذكرة الذي يظهر لك.'], ['شو لو نسيت رقم التذكرة؟', 'احفظه بصورة أو رسالة لنفسك. بدونه ما في طريقة لربط الرسالة بك، وهذا لحمايتك.'], ['كم يأخذ الرد؟', 'عادة خلال أيام العمل. الحالة تتحدث على صفحة التتبّع: وصلت، قيد المراجعة، تم التحويل، تم الرد.'], ['هل أقدر أثبّت المنصة كتطبيق؟', 'نعم، من «إضافة إلى الشاشة الرئيسية» في المتصفح. تشتغل مثل تطبيق عادي.']].map(([q, a]) => `<details class="card faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}`, '#/about');
 }
@@ -148,7 +148,7 @@ function voice() {
   <div><label>الكلية</label><select name="faculty">${opts(meta.faculties)}</select></div><div><label>السنة الدراسية</label><select name="academic_year">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></div></div>
   <label>رسالتك</label><textarea name="message" required minlength="10" maxlength="3000" placeholder="اكتب بوضوح ما تريد إيصاله..."></textarea>
   <div class="chk"><label><input type="checkbox" name="anon" checked> إرسال مجهول</label></div>
-  <div id="ci" hidden><label>وسيلة تواصل (اختياري، لا تظهر لأحد خارج المكتب)</label><input name="contact_info" maxlength="120"></div>
+  <div id="ci" hidden><label>وسيلة تواصل (اختياري، يراها فريق المكتب الإعلامي في لوحة الإدارة)</label><input name="contact_info" maxlength="120"></div>
   <input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:12px">إرسال</button></form>
   <div class="card"><b>تتبّع تذكرة</b><div class="row" style="margin-top:6px"><input id="tn" placeholder="مثال: ZU-2026-0004-A1B2" dir="ltr"><button class="btn alt" id="tb" style="flex:0">تتبّع</button></div></div>`, '#/voice');
   const KW = { complaint: ['شكوى', 'مشكلة', 'ظلم', 'سيء', 'تأخر', 'مخالفة', 'إهمال', 'غير عادل'], suggestion: ['اقترح', 'أقترح', 'نقترح', 'أتمنى', 'فكرة', 'ممكن', 'يفضل', 'بدنا'], technical: ['الموقع', 'التطبيق', 'الإنترنت', 'الانترنت', 'حسابي', 'كلمة المرور', 'الدخول', 'المنصة', 'لا يعمل'], inquiry: ['كيف', 'متى', 'أين', 'هل', 'كم', 'شو', 'وين', '؟'] };
