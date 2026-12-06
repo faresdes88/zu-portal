@@ -40,11 +40,13 @@ CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS media_requests(id INTEGER PRIMARY KEY, event_name TEXT, organizer_name TEXT, organizer_phone TEXT, event_date TEXT, location TEXT, coverage_types TEXT, notes TEXT, approval_status TEXT DEFAULT 'pending', assigned_member INTEGER, tracking TEXT, created_at TEXT);
 `);
 const now = () => new Date().toISOString();
+for (const c of ['submitted_by INTEGER', 'office TEXT']) { try { db.exec('ALTER TABLE media_requests ADD COLUMN ' + c); } catch {} }
 const FACULTIES = ['عام','كلية الحقوق','كلية الإرشاد النفسي','كلية الهندسة المعلوماتية','كلية الاقتصاد','معهد التصميم الجرافيكي','معهد التغذية العلاجية'];
 const CATS = { inquiry: 'استفسار', suggestion: 'اقتراح', complaint: 'شكوى', technical: 'مشكلة تقنية' };
 const TSTAT = ['new','in_review','forwarded','resolved','published_faq'];
 const COVER = ['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي','تصميم بوستر'];
-const ROLES = { super_admin: ['tickets','events','requests','users','stats'], media_editor: ['tickets','events','stats'], coordinator: ['requests','events','stats'] };
+const ROLES = { super_admin: ['tickets','events','requests','users','stats','coverage'], media_editor: ['tickets','events','stats','coverage'], coordinator: ['requests','events','stats','coverage'], office_media: ['coverage'], office_organization: ['coverage'], office_activities: ['coverage'], office_archive: ['coverage'] };
+const OFFICE = { office_media: 'مكتب الإعلام', office_organization: 'مكتب التنظيم', office_activities: 'مكتب الأنشطة', office_archive: 'مكتب الأرشيف' };
 
 // ---------- auth ----------
 const hash = (p, salt = crypto.randomBytes(16).toString('hex')) => salt + ':' + crypto.scryptSync(p, salt, 32).toString('hex');
@@ -155,6 +157,7 @@ async function api(req, res, url) {
 
   // public: media request
   if (p === '/api/requests' && m === 'POST') {
+    if (!need('coverage')) return;
     if (limited(I, 'rq', 5, 600000)) return send(res, 429, { error: 'طلبات كثيرة، حاول بعد قليل' });
     const b = await json(req); if (!b || b.website) return send(res, 400, { error: 'طلب غير صالح' });
     const d = new Date(b.event_date); if (isNaN(d)) return send(res, 400, { error: 'حدد تاريخ الفعالية ووقتها' });
@@ -163,18 +166,20 @@ async function api(req, res, url) {
     if (name.length < 3 || org.length < 2 || ph.replace(/\D/g, '').length < 7) return send(res, 400, { error: 'أكمل اسم الفعالية والجهة المنظمة ورقم الهاتف' });
     const cov = (Array.isArray(b.coverage_types) ? b.coverage_types : []).filter(x => COVER.includes(x)); if (!cov.length) return send(res, 400, { error: 'اختر نوع تغطية واحداً على الأقل' });
     const tr = 'MR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
-    db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,tracking,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(name, org, ph, d.toISOString(), str(b.location, 150), JSON.stringify(cov), str(b.notes, 1000), tr, now());
+    db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,tracking,created_at,submitted_by,office) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(name, org, ph, d.toISOString(), str(b.location, 150), JSON.stringify(cov), str(b.notes, 1000), tr, now(), u.id, OFFICE[u.role] || null);
     if (!(await flush())) { db.prepare('DELETE FROM media_requests WHERE tracking=?').run(tr); return send(res, 503, { error: 'تعذر حفظ طلبك الآن ولم يُسجَّل. حاول بعد قليل.' }); }
     notify(`طلب تغطية جديد ${tr}`);
     return send(res, 200, { tracking: tr });
   }
   if (p === '/api/coverage') {
+    if (!need('coverage')) return;
     const rows = db.prepare("SELECT r.event_name,r.organizer_name,r.event_date,r.location,r.coverage_types,r.approval_status,r.created_at,u.full_name an FROM media_requests r LEFT JOIN users u ON u.id=r.assigned_member ORDER BY r.event_date DESC").all();
     const items = rows.filter(r => r.approval_status !== 'pending').map(r => ({ event_name: r.event_name, organizer: r.organizer_name, event_date: r.event_date, location: r.location, types: JSON.parse(r.coverage_types), status: r.approval_status, member: r.an ? r.an.split(' ')[0] : null }));
     const t = db.prepare('SELECT COUNT(*) c FROM users WHERE role!=?').get('x').c;
     return send(res, 200, { items, stats: { total: rows.length, completed: rows.filter(r => r.approval_status === 'completed').length, upcoming: items.filter(r => r.status !== 'completed').length, pending: rows.length - items.length, team: t } });
   }
-  if (p === '/api/requests/track') { if (limited(I, 'rtrk', 30, 600000)) return send(res, 429, {}); const r = db.prepare('SELECT event_name,approval_status,event_date,tracking FROM media_requests WHERE tracking=?').get(str(url.searchParams.get('n'), 20).toUpperCase()); return r ? send(res, 200, r) : send(res, 404, { error: 'لا يوجد طلب بهذا الرقم' }); }
+  if (p === '/api/requests/mine') { if (!need('coverage')) return; return send(res, 200, db.prepare('SELECT event_name,approval_status,event_date,tracking,office,created_at FROM media_requests WHERE submitted_by=? ORDER BY created_at DESC').all(u.id)); }
+  if (p === '/api/requests/track') { if (!need('coverage')) return; if (limited(I, 'rtrk', 30, 600000)) return send(res, 429, {}); const r = db.prepare('SELECT event_name,approval_status,event_date,tracking FROM media_requests WHERE tracking=? AND (submitted_by=? OR ?)').get(str(url.searchParams.get('n'), 20).toUpperCase(), u.id, can(u, 'requests') ? 1 : 0); return r ? send(res, 200, r) : send(res, 404, { error: 'لا يوجد طلب بهذا الرقم' }); }
 
   // ---------- admin ----------
   if (p.startsWith('/api/admin/')) {
@@ -210,14 +215,14 @@ async function api(req, res, url) {
       const buf = await readBody(req, 4e6).catch(() => null); if (!buf) return send(res, 413, { error: 'الصورة أكبر من 4MB' });
       const f = crypto.randomBytes(8).toString('hex') + ext; fs.writeFileSync(path.join(DATA, 'uploads', f), buf); return send(res, 200, { url: '/uploads/' + f });
     }
-    if (a === 'requests' && m === 'GET') { if (!need('requests')) return; return send(res, 200, db.prepare('SELECT r.*, u.full_name assigned_name FROM media_requests r LEFT JOIN users u ON u.id=r.assigned_member ORDER BY r.created_at DESC').all().map(r => ({ ...r, coverage_types: JSON.parse(r.coverage_types) }))); }
+    if (a === 'requests' && m === 'GET') { if (!need('requests')) return; return send(res, 200, db.prepare('SELECT r.*, u.full_name assigned_name, s.full_name submitted_name FROM media_requests r LEFT JOIN users u ON u.id=r.assigned_member LEFT JOIN users s ON s.id=r.submitted_by ORDER BY r.created_at DESC').all().map(r => ({ ...r, coverage_types: JSON.parse(r.coverage_types) }))); }
     if ((mm = /^requests\/(\d+)$/.exec(a)) && m === 'PATCH') {
       if (!need('requests')) return; const b = await json(req); if (!b) return send(res, 400, {}); const r = db.prepare('SELECT * FROM media_requests WHERE id=?').get(+mm[1]); if (!r) return send(res, 404, {});
       let st = ['pending', 'approved', 'assigned', 'completed'].includes(b.approval_status) ? b.approval_status : r.approval_status; let as = b.assigned_member === undefined ? r.assigned_member : (b.assigned_member ? +b.assigned_member : null);
       if (as && !db.prepare('SELECT 1 FROM users WHERE id=?').get(as)) return send(res, 400, { error: 'عضو غير موجود' }); if (as && st === 'approved') st = 'assigned'; if (!as && st === 'assigned') st = 'approved';
       db.prepare('UPDATE media_requests SET approval_status=?,assigned_member=? WHERE id=?').run(st, as, r.id); return send(res, 200, { ok: true });
     }
-    if (a === 'team' && m === 'GET') { if (!u) return send(res, 401, {}); return send(res, 200, db.prepare('SELECT id,full_name,role FROM users').all()); }
+    if (a === 'team' && m === 'GET') { if (!need('requests')) return; return send(res, 200, db.prepare('SELECT id,full_name,role FROM users').all()); }
     if (a === 'tg-chats' && m === 'GET') { if (!need('users')) return; const tk = process.env.TG_TOKEN; if (!tk) return send(res, 200, { chats: [] }); try { const r = await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getUpdates`)).json(); const me = await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getMe`)).json(); const wh = (await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getWebhookInfo`)).json()).result || {}; const seen = new Map(); for (const x of r.result || []) { const c = (x.message || x.my_chat_member || {}).chat; if (c) seen.set(c.id, { id: c.id, type: c.type, name: c.first_name || c.title || '' }); } return send(res, 200, { chats: [...seen.values()], webhook: { set: !!wh.url, pending: wh.pending_update_count, err: wh.last_error_message || null }, bot: me.result && me.result.username, ok: r.ok, description: r.description || null, updates: (r.result || []).length }); } catch (e) { return send(res, 200, { chats: [], error: String(e && e.message || e).slice(0, 100) }); } }
     if (a === 'users' && m === 'GET') { if (!need('users')) return; return send(res, 200, db.prepare('SELECT id,full_name,email,role,created_at FROM users').all()); }
     if (a === 'users' && m === 'POST') { if (!need('users')) return; const b = await json(req); if (!b || !ROLES[b.role] || String(b.password || '').length < 8 || !/^\S+@\S+$/.test(b.email || '')) return send(res, 400, { error: 'تحقق من الاسم والبريد والدور وكلمة مرور 8 أحرف' }); try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at) VALUES(?,?,?,?,?)').run(str(b.full_name, 80), str(b.email, 100).toLowerCase(), b.role, hash(String(b.password)), now()); } catch { return send(res, 400, { error: 'البريد مستخدم' }); } return send(res, 200, { ok: true }); }

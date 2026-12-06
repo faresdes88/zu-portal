@@ -3,7 +3,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const ST = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded: 'حوّلتها الهيئة للعمادة', resolved: 'تم الرد', published_faq: 'منشورة في الأسئلة الشائعة' };
 const RST = { pending: 'قيد الانتظار', approved: 'موافق عليه', assigned: 'تم التكليف', completed: 'تمت التغطية' };
 const ESTAT = { upcoming: 'قادمة', ongoing: 'جارية', completed: 'انتهت', cancelled: 'ملغاة' };
-const ROLE = { super_admin: 'مدير', media_editor: 'محرر إعلامي', coordinator: 'منسق' };
+const ROLE = { super_admin: 'مدير', media_editor: 'محرر إعلامي', coordinator: 'منسق', office_media: 'رئيس مكتب الإعلام', office_organization: 'رئيس مكتب التنظيم', office_activities: 'رئيس مكتب الأنشطة', office_archive: 'رئيس مكتب الأرشيف' };
+const covOK = () => !!meta.me;
 const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 let meta = { faculties: [], categories: {}, coverage: [], me: null };
@@ -45,10 +46,11 @@ const LOGO = () => meta.logo || '/logo.png';
 
 function shell(html, route) {
   const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/calendar', 'الرزنامة', 'cal'], ['#/request', 'التغطية', 'cam'], ['#/about', 'عن المنصة', 'info']];
-  const B = [L[0], L[1], L[3], L[4], L[2]];
+  const Lv = covOK() ? L : L.filter(x => x[0] !== '#/request');
+  const B = [L[0], L[1], L[3], covOK() ? L[4] : null, L[2]].filter(Boolean);
   const adm = ['#/admin', meta.me ? 'لوحة الهيئة' : 'دخول الهيئة', 'shield'];
   $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>الهيئة الطلابية</b><small>جامعة الزيتونة الدولية</small></div></a>
-  <nav class="dt">${L.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>
+  <nav class="dt">${Lv.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>
   <div class="hb"><a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="الهيئة الطلابية">${ico('shield')}</a></div></div></header>
   ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق.</div>` : ''}<main>${html}<p class="fnote">منصة الهيئة الطلابية – جامعة الزيتونة الدولية. منصة طلابية، لا تمثّل إدارة الجامعة.</p></main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
   document.querySelector('meta[name=theme-color]').content = '#0f7a3a';
@@ -60,7 +62,7 @@ let tick = null;
 
 async function home() {
   clearInterval(tick);
-  const [evAll, pulse, faqs, cov] = await Promise.all([api('/api/events'), api('/api/pulse'), api('/api/faq?q='), api('/api/coverage')]);
+  const [evAll, pulse, faqs, cov] = await Promise.all([api('/api/events'), api('/api/pulse'), api('/api/faq?q='), Promise.resolve({ items: [] })]);
   const ev = evAll.filter(e => e.status !== 'cancelled' && new Date(e.end_time) >= new Date());
   const nx = ev[0], strip = ev.slice(0, 8), upcCov = cov.items.filter(i => i.status !== 'completed' && new Date(i.event_date) >= new Date()).slice(-3).reverse();
   const hints = ['كشف علامات', 'تسجيل المواد', 'الدوام', 'مكتبة'];
@@ -80,7 +82,7 @@ async function home() {
   <a class="tile" href="#/voice"><div class="ic">${ico('voice')}</div><b>صوت الطالب</b><span>استفسار أو اقتراح أو شكوى بدون كشف هويتك، وتتابعها برقم التذكرة.</span></a>
   <a class="tile" href="#/faq"><div class="ic">${ico('chat')}</div><b>أنت تسأل والهيئة تجيب</b><span>أرشيف الأسئلة وردود الهيئة الطلابية.</span></a>
   <a class="tile" href="#/calendar"><div class="ic">${ico('cal')}</div><b>رزنامة الفعاليات</b><span>اعرف ما يجري وأضفه لتقويم هاتفك.</span></a>
-  <a class="tile" href="#/request"><div class="ic">${ico('cam')}</div><b>طلب تغطية إعلامية</b><span>للكليات والنوادي: تصوير، ريلز، خبر، بوستر.</span></a></div>
+  ${covOK() ? `<a class="tile" href="#/request"><div class="ic">${ico('cam')}</div><b>طلب تغطية إعلامية</b><span>للكليات والنوادي: تصوير، ريلز، خبر، بوستر.</span></a>` : ''}</div>
   <p class="tg" style="margin-top:18px"><a href="#" id="inst">تثبيت التطبيق على الهاتف</a></p>`, '#/');
   document.querySelectorAll('.pulse b').forEach(b => countUp(b, +b.dataset.n));
   if (nx) { const tm = $('#tm'); const u = () => { let s = Math.max(0, Math.floor((new Date(nx.start_time) - Date.now()) / 1000)); const v = [s % 60, Math.floor(s / 60) % 60, Math.floor(s / 3600) % 24, Math.floor(s / 86400)]; tm.querySelectorAll('b').forEach((b, i) => b.textContent = v[i]); }; u(); tick = setInterval(() => { if (!$('#tm')) return clearInterval(tick); u(); }, 1000); }
@@ -96,9 +98,10 @@ async function home() {
 }
 
 async function request() {
+  if (!covOK()) return login('صفحة التغطية لرؤساء مكاتب الهيئة الطلابية فقط. سجّل الدخول بحسابك.');
   const tab = request.tab || 'board'; const cov = await api('/api/coverage'); const S = cov.stats;
   const min = loc(Date.now() + 72 * 36e5);
-  const tabs = `<div class="tabs">${[['board', 'لوحة التغطية', 'cam'], ['new', 'طلب جديد', 'plus'], ['track', 'متابعة طلب', 'search']].map(([k, t, i]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${ico(i, 16)}${t}</button>`).join('')}</div>`;
+  const tabs = `<div class="tabs">${[['board', 'لوحة التغطية', 'cam'], ['new', 'طلب جديد', 'plus'], ['track', 'طلباتي', 'search']].map(([k, t, i]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${ico(i, 16)}${t}</button>`).join('')}</div>`;
   let body = '';
   if (tab === 'board') {
     const f = request.f || 'all'; const list = cov.items.filter(i => f === 'all' || (f === 'done' ? i.status === 'completed' : i.status !== 'completed'));
@@ -116,17 +119,17 @@ async function request() {
   <div class="row"><div><label>موعد الفعالية</label><input type="datetime-local" name="event_date" min="${min}" required></div><div><label>المكان</label><input name="location"></div></div>
   <div id="warn" class="tg"></div><label>نوع التغطية</label><div class="chk">${meta.coverage.map(c => `<label><input type="checkbox" name="cov" value="${esc(c)}">${ico(COVI[c] || 'star', 16)} ${esc(c)}</label>`).join('')}</div>
   <label>ملاحظات</label><textarea name="notes" maxlength="1000" style="min-height:80px"></textarea><input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:14px">إرسال الطلب</button></form>`;
-  } else body = `<div class="card"><b>أدخل رقم المتابعة</b><div class="row" style="margin-top:8px"><input id="tn" placeholder="MR-XXXXXX" dir="ltr"><button class="btn alt" id="tb" style="flex:0">تحقق</button></div><div id="rs"></div></div>`;
-  shell(`<h1>التغطية الإعلامية</h1><p class="sub">شاهد ما يغطيه المكتب الإعلامي في الهيئة، أو اطلب تغطية لفعاليتك.</p>${tabs}${body}`, '#/request');
+  } else { const mine = await api('/api/requests/mine'); body = mine.map(r => `<div class="card"><b>${esc(r.event_name)}</b> <span class="badge ${r.approval_status}">${RST[r.approval_status]}</span> <span class="tg" dir="ltr">${esc(r.tracking)}</span><div class="meta">${fmtD(r.event_date)} ${fmtT(r.event_date)}</div></div>`).join('') || '<div class="empty">لم تقدّم أي طلب بعد.</div>'; }
+  shell(`<h1>التغطية الإعلامية</h1><p class="sub">${esc(meta.me.full_name)} · ${ROLE[meta.me.role]} · <a href="#" id="lo">خروج</a><br>هذه الصفحة لرؤساء مكاتب الهيئة الطلابية فقط: تابع التغطيات وقدّم طلبات التغطية.</p>${tabs}${body}`, '#/request');
+  $('#lo').onclick = async e => { e.preventDefault(); await api('/api/logout', { method: 'POST' }); meta.me = null; location.hash = '#/'; route(); };
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { request.tab = b.dataset.t; request(); });
   document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { request.f = b.dataset.f; request(); });
   if (tab === 'new') { const f = $('#f'); f.event_date.oninput = () => { const h = (new Date(f.event_date.value) - Date.now()) / 36e5; $('#warn').textContent = h < 72 ? `الموعد بعد ${Math.max(0, Math.floor(h))} ساعة فقط، لا يقبل الطلب` : ''; };
-    f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(f); const b = { event_name: fd.get('event_name'), organizer_name: fd.get('organizer_name'), organizer_phone: fd.get('organizer_phone'), event_date: new Date(fd.get('event_date')).toISOString(), location: fd.get('location'), notes: fd.get('notes'), website: fd.get('website'), coverage_types: fd.getAll('cov') }; try { const r = await api('/api/requests', { method: 'POST', body: b }); shell(`<h1>استلمنا طلبك</h1><div class="card"><p>رقم المتابعة:</p><div class="tk">${esc(r.tracking)}</div><p class="tg">سيتواصل معك المكتب الإعلامي على الرقم الذي أدخلته.</p><button class="btn alt" id="bk">العودة للوحة التغطية</button></div>`, '#/request'); request.tab = 'board'; $('#bk').onclick = () => request(); } catch (er) { flash($('#m'), er.message); } }; }
-  if (tab === 'track') $('#tb').onclick = async () => { try { const r = await api('/api/requests/track?n=' + encodeURIComponent($('#tn').value.trim())); $('#rs').innerHTML = `<div class="msg ok">${esc(r.event_name)}: ${RST[r.approval_status]}</div>`; } catch (e) { flash($('#rs'), e.message); } };
+    f.onsubmit = async e => { e.preventDefault(); const fd = new FormData(f); const b = { event_name: fd.get('event_name'), organizer_name: fd.get('organizer_name'), organizer_phone: fd.get('organizer_phone'), event_date: new Date(fd.get('event_date')).toISOString(), location: fd.get('location'), notes: fd.get('notes'), website: fd.get('website'), coverage_types: fd.getAll('cov') }; try { const r = await api('/api/requests', { method: 'POST', body: b }); shell(`<h1>استلمنا طلبك</h1><div class="card"><p>رقم المتابعة:</p><div class="tk">${esc(r.tracking)}</div><p class="tg">سيتواصل معك المكتب الإعلامي على الرقم الذي أدخلته. تجد طلبك في تبويب «طلباتي».</p><button class="btn alt" id="bk">العودة للوحة التغطية</button></div>`, '#/request'); request.tab = 'board'; $('#bk').onclick = () => request(); } catch (er) { flash($('#m'), er.message); } }; }
 }
 
 function about() {
-  const B = [['voice', 'صوتك بدون خوف', 'ترسل استفساراً أو اقتراحاً أو شكوى بدون اسم. تأخذ رقم تذكرة وتتابع الرد بنفسك.'], ['chat', 'أجوبة الهيئة مرة وحدة', 'كل سؤال يُجاب عليه ويُنشر (بدون هوية صاحبه)، فما تحتاج تسأل نفس السؤال مرتين.'], ['cal', 'كل الفعاليات بمكان واحد', 'رزنامة الجامعة والكليات والنوادي، مع تذكير وإضافة لتقويم هاتفك بضغطة.'], ['cam', 'تغطية لفعاليتك', 'كلية أو نادي؟ اطلب مصوراً أو محرراً أو بوستراً، وتابع حالة الطلب.']];
+  const B = [['voice', 'صوتك بدون خوف', 'ترسل استفساراً أو اقتراحاً أو شكوى بدون اسم. تأخذ رقم تذكرة وتتابع الرد بنفسك.'], ['chat', 'أجوبة الهيئة مرة وحدة', 'كل سؤال يُجاب عليه ويُنشر (بدون هوية صاحبه)، فما تحتاج تسأل نفس السؤال مرتين.'], ['cal', 'كل الفعاليات بمكان واحد', 'رزنامة الجامعة والكليات والنوادي، مع تذكير وإضافة لتقويم هاتفك بضغطة.'], ['cam', 'تغطية الفعاليات', 'رؤساء مكاتب الهيئة يطلبون التصوير والخبر والبوستر ويتابعون حالة الطلب من صفحة خاصة بهم.']];
   shell(`<section class="hero"><div class="hi">${ico('info', 16)} عن المنصة</div><h1>ليش هالبوابة؟</h1><p>منصة تديرها الهيئة الطلابية في جامعة الزيتونة الدولية، مو إدارة الجامعة. مكان واحد يسمع فيه الطالب صوته، يعرف شو صاير، ويشوف تغطية فعالياته.</p><a class="btn gold" href="#/voice">${ico('voice')} أرسل رسالتك الآن</a></section>
   <h2>${ico('star')} شو بتستفيد؟</h2><div class="ab">${B.map(([i, t, d]) => `<div class="tile"><div class="ic">${ico(i)}</div><b>${t}</b><span>${d}</span></div>`).join('')}</div>
   <h2>${ico('check')} كيف تشتغل؟ خطوة بخطوة</h2><div class="card"><div class="tl">
@@ -135,7 +138,7 @@ function about() {
   <div><b>3. الهيئة الطلابية تراجع</b>وإذا تطلّب الأمر، تتابعها الهيئة مع العمادة أو الكلية المعنية.</div>
   <div><b>4. يصلك رد الهيئة</b>تتابعه من صفحة التتبّع، وإذا يهم الجميع يُنشر في «أنت تسأل».</div></div></div>
   <h2>${ico('lock')} وعدنا بخصوصيتك</h2><div class="card"><ul style="margin:0;padding-inline-start:20px"><li>الإرسال مجهول افتراضياً: لا نطلب اسمك ولا حسابك. وسيلة التواصل اختيارية.</li><li>عند الإطلاق سنعلن بوضوح من يدير الخادم وقاعدة البيانات ومن يصله تنبيه الرسائل، وما يظهر لكل جهة.</li><li>الأسئلة المنشورة تظهر بدون أي معلومة عن صاحبها.</li><li>الحماية من الإزعاج تعمل تلقائياً بدون جمع هويتك.</li></ul></div>
-  <h2>${ico('cam')} للكليات والنوادي</h2><div class="card"><p style="margin-top:0">قدّم طلب التغطية قبل فعاليتك بـ <b>72 ساعة</b>، وتابع حالة الطلب (موافقة ثم تكليف ثم تمت التغطية) من لوحة التغطية العامة.</p><a class="btn alt" href="#/request">لوحة التغطية</a></div>
+  <h2>${ico('cam')} للكليات والنوادي</h2><div class="card"><p style="margin-top:0">قدّم طلب التغطية قبل فعاليتك بـ <b>72 ساعة</b>، وتابع حالة الطلب (موافقة ثم تكليف ثم تمت التغطية). طلبات التغطية متاحة لرؤساء مكاتب الهيئة (الإعلام، التنظيم، الأنشطة، الأرشيف) بحساب خاص يمنحه مدير المنصة. تواصل مع مكتبك.</p></div>
   <h2>أسئلة سريعة</h2>${[['هل يعرف أحد أني أنا صاحب الرسالة؟', 'لا. ما في اسم ولا حساب. فقط رقم التذكرة الذي يظهر لك.'], ['شو لو نسيت رقم التذكرة؟', 'احفظه بصورة أو رسالة لنفسك. بدونه ما في طريقة لربط الرسالة بك، وهذا لحمايتك.'], ['كم يأخذ الرد؟', 'عادة خلال أيام العمل. الحالة تتحدث على صفحة التتبّع: وصلت، قيد المراجعة، تم التحويل، تم الرد.'], ['هل أقدر أثبّت المنصة كتطبيق؟', 'نعم، من «إضافة إلى الشاشة الرئيسية» في المتصفح. تشتغل مثل تطبيق عادي.']].map(([q, a]) => `<details class="card faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}`, '#/about');
 }
 
@@ -195,11 +198,12 @@ async function calendar() {
 let A = { tab: 'tickets', tf: '' };
 function login(msg) {
   shell(`<h1>دخول الهيئة الطلابية</h1><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/admin');
-  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); admin(); } catch (er) { flash($('#m'), er.message); } };
+  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); if (/^office_/.test(meta.me.role)) { location.hash = '#/request'; return route(); } admin(); } catch (er) { flash($('#m'), er.message); } };
 }
 async function admin() {
   if (!meta.me) return login();
   const perms = { super_admin: ['tickets', 'events', 'requests', 'stats', 'users', 'brand'], media_editor: ['tickets', 'events', 'stats'], coordinator: ['requests', 'events', 'stats'] }[meta.me.role];
+  if (!perms) { location.hash = '#/request'; return; }
   if (!perms.includes(A.tab)) A.tab = perms[0];
   const names = { tickets: 'التذاكر', events: 'الرزنامة', requests: 'طلبات التغطية', stats: 'الإحصائيات', users: 'الفريق', brand: 'الهوية والشعار' };
   shell(`<h1>لوحة الهيئة الطلابية</h1><p class="sub">${esc(meta.me.full_name)} · ${ROLE[meta.me.role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw">تغيير كلمة المرور</a></p>
@@ -249,7 +253,7 @@ function agenda(ev) {
 }
 async function aRequests() {
   const [rs, team] = await Promise.all([api('/api/admin/requests'), api('/api/admin/team')]);
-  $('#pane').innerHTML = rs.map(r => `<div class="card" data-id="${r.id}"><b>${esc(r.event_name)}</b> <span class="badge ${r.approval_status}">${RST[r.approval_status]}</span> <span class="tg">${esc(r.tracking)}</span>
+  $('#pane').innerHTML = rs.map(r => `<div class="card" data-id="${r.id}"><b>${esc(r.event_name)}</b> <span class="badge ${r.approval_status}">${RST[r.approval_status]}</span> <span class="tg">${esc(r.tracking)}</span>${r.submitted_name ? `<div class="meta">قدّمه: ${esc(r.submitted_name)}${r.office ? ' · ' + esc(r.office) : ''}</div>` : ''}
   <div class="meta">${esc(r.organizer_name)} · <a href="tel:${esc(r.organizer_phone)}">${esc(r.organizer_phone)}</a> · ${fmtD(r.event_date)} ${fmtT(r.event_date)} · ${esc(r.location)}</div><div style="margin:6px 0">${r.coverage_types.map(c => `<span class="badge">${esc(c)}</span>`).join(' ')}</div>${r.notes ? `<p>${esc(r.notes)}</p>` : ''}
   <div class="row"><select class="as"><option value="">بدون تكليف</option>${team.map(u => `<option value="${u.id}" ${u.id === r.assigned_member ? 'selected' : ''}>${esc(u.full_name)}</option>`).join('')}</select><select class="rs">${Object.entries(RST).map(([k, v]) => `<option value="${k}" ${k === r.approval_status ? 'selected' : ''}>${v}</option>`).join('')}</select><button class="btn sm sv" style="flex:0">حفظ</button></div><div class="mm"></div></div>`).join('') || '<p class="sub">لا طلبات.</p>';
   document.querySelectorAll('.sv').forEach(b => b.onclick = async () => { const c = b.closest('.card'); try { await api('/api/admin/requests/' + c.dataset.id, { method: 'PATCH', body: { approval_status: c.querySelector('.rs').value, assigned_member: c.querySelector('.as').value } }); aRequests(); } catch (e) { flash(c.querySelector('.mm'), e.message); } });
@@ -264,8 +268,9 @@ async function aStats(month = '') {
 async function aUsers() {
   const us = await api('/api/admin/users');
   $('#pane').innerHTML = `<table><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th></th></tr>${us.map(u => `<tr><td>${esc(u.full_name)}</td><td dir="ltr">${esc(u.email)}</td><td>${ROLE[u.role]}</td><td>${u.id === meta.me.id ? '' : `<button class="btn sm red dl" data-id="${u.id}">حذف</button>`}</td></tr>`).join('')}</table>
-  <form class="card" id="uf" style="margin-top:14px"><b>إضافة عضو</b><div class="row"><div><label>الاسم</label><input name="full_name" required></div><div><label>البريد</label><input name="email" type="email" dir="ltr" required></div></div><div class="row"><div><label>كلمة مرور مؤقتة</label><input name="password" dir="ltr" minlength="8" required></div><div><label>الدور</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === 'media_editor' ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div><div id="m"></div><button class="btn" style="margin-top:10px">إضافة</button></form>`;
+  <form class="card" id="uf" style="margin-top:14px"><b>إضافة عضو</b><div class="row"><div><label>الاسم</label><input name="full_name" required></div><div><label>البريد</label><input name="email" type="email" dir="ltr" required></div></div><div class="row"><div><label>كلمة مرور مؤقتة <a href="#" id="gp">توليد</a></label><input name="password" dir="ltr" minlength="8" required></div><div><label>الدور</label><select name="role">${Object.entries(ROLE).map(([k, v]) => `<option value="${k}" ${k === 'media_editor' ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div><div id="m"></div><button class="btn" style="margin-top:10px">إضافة</button></form>`;
   document.querySelectorAll('.dl').forEach(b => b.onclick = async () => { if (confirm('حذف العضو؟')) { await api('/api/admin/users/' + b.dataset.id, { method: 'DELETE' }); aUsers(); } });
+  $('#gp').onclick = e => { e.preventDefault(); const a = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const r = crypto.getRandomValues(new Uint8Array(12)); $('#uf').password.value = Array.from(r, x => a[x % a.length]).join(''); };
   $('#uf').onsubmit = async e => { e.preventDefault(); try { await api('/api/admin/users', { method: 'POST', body: Object.fromEntries(new FormData($('#uf'))) }); aUsers(); } catch (er) { flash($('#m'), er.message); } };
 }
 
