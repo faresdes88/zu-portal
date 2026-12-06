@@ -121,7 +121,7 @@ async function request() {
   <div id="warn" class="tg"></div><label>نوع التغطية</label><div class="chk">${meta.coverage.map(c => `<label><input type="checkbox" name="cov" value="${esc(c)}">${ico(COVI[c] || 'star', 16)} ${esc(c)}</label>`).join('')}</div>
   <label>ملاحظات</label><textarea name="notes" maxlength="1000" style="min-height:80px"></textarea><input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:14px">إرسال الطلب</button></form>`;
   } else { const mine = await api('/api/requests/mine'); body = mine.map(r => `<div class="card"><b>${esc(r.event_name)}</b> <span class="badge ${r.approval_status}">${RST[r.approval_status]}</span> <span class="tg" dir="ltr">${esc(r.tracking)}</span><div class="meta">${fmtD(r.event_date)} ${fmtT(r.event_date)}</div></div>`).join('') || '<div class="empty">لم تقدّم أي طلب بعد.</div>'; }
-  shell(`<h1>التغطية الإعلامية</h1><p class="sub">${esc(cur().full_name)} · ${ROLE[cur().role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw2">تغيير كلمة المرور</a><br>هذه الصفحة لرؤساء مكاتب الهيئة الطلابية فقط: تابع التغطيات وقدّم طلبات التغطية.</p>${tabs}${body}`, '#/request');
+  shell(`<h1>التغطية الإعلامية</h1><p class="sub">${esc(cur().full_name)} · ${ROLE[cur().role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw2">تغيير كلمة المرور</a><br>تابع التغطيات وقدّم طلباتك.</p>${tabs}${body}`, '#/request');
   $('#lo').onclick = async e => { e.preventDefault(); await api(meta.head ? '/api/heads/logout' : '/api/logout', { method: 'POST' }); meta.me = null; meta.head = null; location.hash = '#/'; route(); };
   $('#pw2').onclick = async e => { e.preventDefault(); const p = prompt('كلمة المرور الجديدة (8 أحرف على الأقل)'); if (p) try { await api(meta.head ? '/api/heads/password' : '/api/password', { method: 'POST', body: { password: p } }); alert('تم'); } catch (er) { alert(er.message); } };
   document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { request.tab = b.dataset.t; request(); });
@@ -204,7 +204,7 @@ function login(msg) {
 }
 function headsLogin(msg) {
   if (meta.head) { location.hash = '#/request'; return request(); }
-  shell(`<h1>بوابة رؤساء المكاتب</h1><p class="sub">دخول خاص برؤساء مكاتب الهيئة الطلابية (الإعلام، التنظيم، الأنشطة، الأرشيف، قضايا الطلبة) لصفحة التغطية الإعلامية فقط. هذا الدخول لا يفتح لوحة الإدارة.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/heads');
+  shell(`<h1>بوابة رؤساء المكاتب</h1><p class="sub">دخول رؤساء المكاتب لصفحة التغطية فقط.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/heads');
   $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); location.hash = '#/request'; route(); } catch (er) { flash($('#m'), er.message); } };
 }
 async function admin() {
