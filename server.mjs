@@ -4,6 +4,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import qrcode from 'qrcode-generator';
+import { analyze, draftReply, cluster, narrative, tokens, DEFAULT_KW } from './smart.mjs';
+import { buildReport } from './report.mjs';
 
 const PORT = +process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.resolve('data');
@@ -13,7 +15,7 @@ const SB = process.env.SUPABASE_URL, SBK = process.env.SUPABASE_KEY;
 const sbh = { apikey: SBK, ...(SBK && !SBK.startsWith('sb_') ? { authorization: 'Bearer ' + SBK } : {}), 'content-type': 'application/json' };
 if (SB && SBK && !fs.existsSync(path.join(DATA, 'zu.db'))) {
   try {
-    const r = await fetch(SB + '/rest/v1/zu_snapshot?id=eq.1&select=data', { headers: sbh });
+    const r = await fetch(SB + '/rest/v1/zu_snapshot?id=eq.' + (+process.env.SNAP_ID || 1) + '&select=data', { headers: sbh });
     const j = await r.json();
     if (j[0]?.data) { const o = JSON.parse(j[0].data); fs.writeFileSync(path.join(DATA, 'zu.db'), Buffer.from(o.db, 'base64')); for (const [n, b] of Object.entries(o.up || {})) fs.writeFileSync(path.join(DATA, 'uploads', path.basename(n)), Buffer.from(b, 'base64')); console.log('restored snapshot'); }
   } catch (e) { console.log('restore failed', e.message); }
@@ -24,7 +26,7 @@ const doSnap = async () => { if (!SB || !SBK) return true; try {
   db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   const up = {}; for (const n of fs.readdirSync(path.join(DATA, 'uploads'))) up[n] = fs.readFileSync(path.join(DATA, 'uploads', n)).toString('base64');
   const data = JSON.stringify({ db: fs.readFileSync(path.join(DATA, 'zu.db')).toString('base64'), up });
-  const r = await fetch(SB + '/rest/v1/zu_snapshot', { method: 'POST', headers: { ...sbh, prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: 1, data, updated_at: new Date().toISOString() }), signal: AbortSignal.timeout(+process.env.SNAP_TIMEOUT_MS || 8000) });
+  const r = await fetch(SB + '/rest/v1/zu_snapshot', { method: 'POST', headers: { ...sbh, prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: +process.env.SNAP_ID || 1, data, updated_at: new Date().toISOString() }), signal: AbortSignal.timeout(+process.env.SNAP_TIMEOUT_MS || 8000) });
   if (!r.ok) throw new Error('status ' + r.status);
   snapState = { ok: true, at: new Date().toISOString(), err: null, dirty: false }; return true;
 } catch (e) { snapState = { ...snapState, ok: false, err: e.message, dirty: true }; console.log('snapshot failed', e.message); return false; } };
@@ -41,12 +43,24 @@ CREATE TABLE IF NOT EXISTS media_requests(id INTEGER PRIMARY KEY, event_name TEX
 `);
 const now = () => new Date().toISOString();
 for (const c of ['submitted_by INTEGER', 'office TEXT']) { try { db.exec('ALTER TABLE media_requests ADD COLUMN ' + c); } catch {} }
+db.exec('CREATE TABLE IF NOT EXISTS offices(id INTEGER PRIMARY KEY, key TEXT, name TEXT, icon TEXT, keywords TEXT, active INTEGER DEFAULT 1, created_at TEXT)');
+for (const c of ['office_id INTEGER', 'priority TEXT', 'summary TEXT', 'kw TEXT', 'sentiment TEXT']) { try { db.exec('ALTER TABLE tickets ADD COLUMN ' + c); } catch {} }
+try { db.exec('ALTER TABLE users ADD COLUMN office_id INTEGER'); } catch {}
 const FACULTIES = ['عام','كلية الحقوق','كلية الإرشاد النفسي','كلية الهندسة المعلوماتية','كلية الاقتصاد','معهد التصميم الجرافيكي','معهد التغذية العلاجية'];
 const CATS = { inquiry: 'استفسار', suggestion: 'اقتراح', complaint: 'شكوى', technical: 'مشكلة تقنية' };
 const TSTAT = ['new','in_review','forwarded','resolved','published_faq'];
 const COVER = ['تصوير فوتوغرافي','فيديو ريلز','خبر صحفي','تصميم بوستر'];
-const ROLES = { super_admin: ['tickets','events','requests','users','stats','coverage'], media_editor: ['tickets','events','stats','coverage'], coordinator: ['requests','events','stats','coverage'], office_media: ['coverage'], office_organization: ['coverage'], office_activities: ['coverage'], office_archive: ['coverage'], office_students: ['coverage'] };
+const ROLES = { office_head: ['coverage'], super_admin: ['tickets','events','requests','users','stats','coverage','insights','offices'], media_editor: ['tickets','events','stats','coverage','insights'], coordinator: ['requests','events','stats','coverage'], office_media: ['coverage'], office_organization: ['coverage'], office_activities: ['coverage'], office_archive: ['coverage'], office_students: ['coverage'] };
 const OFFICE = { office_media: 'مكتب الإعلام', office_organization: 'مكتب التنظيم', office_activities: 'مكتب الأنشطة', office_archive: 'مكتب الأرشيف', office_students: 'مكتب قضايا الطلبة' };
+
+const ICONS = { office_media: 'film', office_organization: 'cal', office_activities: 'star', office_archive: 'news', office_students: 'user' };
+if (!db.prepare('SELECT 1 FROM offices').get()) { const io = db.prepare('INSERT INTO offices(key,name,icon,keywords,created_at) VALUES(?,?,?,?,?)'); for (const [k, n] of Object.entries(OFFICE)) io.run(k, n, ICONS[k], DEFAULT_KW[k] || '', new Date().toISOString()); }
+db.exec("UPDATE offices SET icon=CASE key WHEN 'office_media' THEN 'film' WHEN 'office_organization' THEN 'cal' WHEN 'office_activities' THEN 'star' WHEN 'office_archive' THEN 'news' WHEN 'office_students' THEN 'user' ELSE icon END WHERE icon NOT IN ('film','cal','star','news','user','pin','chat','cam','brush','shield','clock')");
+db.prepare("UPDATE users SET office_id=(SELECT id FROM offices WHERE key=users.role) WHERE office_id IS NULL AND role LIKE 'office\\_%' ESCAPE '\\'").run();
+const officesAll = () => db.prepare('SELECT * FROM offices WHERE active=1 ORDER BY id').all();
+const officeNameOf = u => { const o = u && db.prepare('SELECT o.name FROM offices o WHERE o.id=(SELECT office_id FROM users WHERE id=?) OR o.key=?').get(u.id, u.role); return (o && o.name) || OFFICE[u && u.role] || null; };
+const tagTicket = num => { const t = db.prepare('SELECT * FROM tickets WHERE ticket_number=?').get(num); if (!t) return; const a = analyze(t.message, officesAll(), t.faculty); db.prepare('UPDATE tickets SET office_id=?,priority=?,summary=?,kw=?,sentiment=?,category=? WHERE id=?').run(a.office_id, a.priority, a.summary, a.kw, a.sentiment, t.category, t.id); };
+for (const t of db.prepare('SELECT ticket_number FROM tickets WHERE priority IS NULL').all()) tagTicket(t.ticket_number);
 
 // ---------- auth ----------
 const hash = (p, salt = crypto.randomBytes(16).toString('hex')) => salt + ':' + crypto.scryptSync(p, salt, 32).toString('hex');
@@ -85,7 +99,61 @@ if (!db.prepare('SELECT 1 FROM users').get()) {
   t.run('ZU-2026-0003-DEMO','suggestion','كلية الهندسة المعلوماتية',3,'نقترح زيادة عدد مقاعد الدراسة في المكتبة وقت الامتحانات.','in_review',null,0,null,now(),now());
 }
 
+if (process.env.STAGING_SEED && db.prepare('SELECT COUNT(*) c FROM tickets').get().c < 10) {
+  const D = [
+   ['complaint','كلية الحقوق',2,'الدكتور يتأخر عن المحاضرة نصف ساعة كل أسبوع وهذا يضيع وقتنا، نرجو معالجة الموضوع.',20,'resolved'],
+   ['complaint','كلية الحقوق',2,'محاضرة القانون المدني تبدأ متأخرة دائماً والدكتور يتأخر كثيراً، مشكلة تتكرر كل أسبوع.',18,'in_review'],
+   ['complaint','كلية الاقتصاد',3,'عاجل: علامة الامتحان النهائي فيها خطأ واضح ونحتاج تظلم قبل غد.',4,'new'],
+   ['complaint','كلية الاقتصاد',3,'أريد تقديم تظلم على علامة مادة المحاسبة، أعتقد أن هناك خطأ في تصحيح الامتحان.',3,'new'],
+   ['inquiry','عام',1,'كيف أحصل على كشف علامات رسمي وكم يستغرق الأمر؟',25,'resolved'],
+   ['inquiry','عام',1,'وين بقدر استلم كشف العلامات الرسمي ومتى؟',9,'forwarded'],
+   ['technical','كلية الهندسة المعلوماتية',2,'موقع التسجيل لا يفتح من الموبايل ويعطي خطأ عند تسجيل الدخول.',6,'in_review'],
+   ['technical','كلية الهندسة المعلوماتية',4,'الواي فاي في المخبر ضعيف جداً ولا يمكن فتح النظام أثناء الدرس.',12,'new'],
+   ['suggestion','كلية الهندسة المعلوماتية',3,'نقترح تنظيم مسابقة برمجة بين الكليات وورشة تحضيرية قبلها.',14,'resolved'],
+   ['suggestion','معهد التصميم الجرافيكي',2,'اقتراح: نادي للتصوير ورحلة تصوير شهرية للطلاب.',10,'forwarded'],
+   ['complaint','عام',2,'الرسوم المطلوبة هذا الفصل أعلى من المعلن وطلبوا مني دفع قسط إضافي بلا توضيح.',7,'in_review'],
+   ['inquiry','عام',1,'هل يمكن تقسيط الرسوم؟ وما شروط المنحة الدراسية؟',5,'new'],
+   ['suggestion','كلية الاقتصاد',1,'ياريت يتم نشر جدول الامتحانات على صفحة الهيئة بوستر واضح.',16,'resolved'],
+   ['complaint','عام',3,'القاعة 204 مزدحمة جداً وحجز القاعات غير منظم وبعض المحاضرات بلا مقاعد.',8,'new'],
+   ['inquiry','كلية الإرشاد النفسي',2,'متى موعد ورشة الدعم النفسي القادمة وكيف أسجل حضوري؟',2,'new'],
+   ['complaint','عام',4,'تعرضت لموقف تحرش لفظي من زميل في ممر الكلية، أحتاج مساعدة عاجلة.',1,'new'],
+   ['suggestion','عام',2,'نتمنى إضافة وثيقة شرح لخطوات تقديم شهادة التخرج في الأرشيف.',11,'forwarded'],
+   ['inquiry','كلية الحقوق',3,'كيف أطلب شهادة قيد وأين أسلم الأوراق في الأرشيف؟',13,'resolved']
+  ];
+  const ins = db.prepare('INSERT INTO tickets(ticket_number,category,faculty,academic_year,message,status,official_reply,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)');
+  D.forEach((x, i) => { const c = new Date(Date.now() - x[4] * 864e5).toISOString(), done = x[5] === 'resolved' || x[5] === 'forwarded'; const up = new Date(Date.now() - (x[4] - 1 - (i % 3)) * 864e5).toISOString();
+    ins.run(`ZU-2026-S${String(i + 1).padStart(3, '0')}-DEMO`, x[0], x[1], x[2], x[3], x[5], done ? 'تم استلام رسالتك وجرت معالجتها.' : null, c, done ? up : c); });
+  for (const t of db.prepare('SELECT ticket_number FROM tickets WHERE priority IS NULL').all()) tagTicket(t.ticket_number);
+}
 snapshot();
+const norm2 = s => String(s).replace(/[\u064B-\u065F]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[،,]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+const CAT_PL = { inquiry: 'استفسارات', suggestion: 'اقتراحات', complaint: 'شكاوى', technical: 'مشاكل تقنية' };
+const PRI = { high: 'عاجل', medium: 'متوسط', low: 'عادي' };
+const STAT_AR = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded: 'محوّلة', resolved: 'منجزة', published_faq: 'منشورة' };
+const isDone = t => ['resolved', 'forwarded', 'published_faq'].includes(t.status);
+const hoursOf = t => (new Date(t.updated_at) - new Date(t.created_at)) / 36e5;
+function stat(rows) { const dn = rows.filter(isDone), hs = dn.map(hoursOf).filter(x => x >= 0); return { total: rows.length, done: dn.length, open: rows.length - dn.length, high: rows.filter(t => t.priority === 'high' && !isDone(t)).length, avg_hours: hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null }; }
+function topKw(rows, n = 5) { const f = {}; rows.forEach(t => (t.kw || '').split('،').filter(Boolean).forEach(w => f[w] = (f[w] || 0) + 1)); return Object.entries(f).sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]); }
+function insights(days) {
+  const since = new Date(Date.now() - days * 864e5).toISOString(); const all = db.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all(); const rows = all.filter(t => t.created_at >= since);
+  const cl = cluster(rows); const groups = {}; rows.forEach(t => { const c = cl[t.id]; if (c) (groups[c.cluster] ||= []).push(t); });
+  const trend = []; for (let i = 13; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); trend.push({ d: d.slice(5), c: all.filter(t => t.created_at.slice(0, 10) === d).length }); }
+  const offs = db.prepare('SELECT * FROM offices WHERE active=1 ORDER BY id').all().map(o => ({ id: o.id, name: o.name, icon: o.icon, ...stat(rows.filter(t => t.office_id === o.id)) }));
+  const S = stat(rows);
+  return { days, ...S, offices: offs, trend, urgent: rows.filter(t => t.priority === 'high' && !isDone(t)).slice(0, 5).map(t => ({ ticket_number: t.ticket_number, summary: t.summary })),
+    clusters: Object.values(groups).map(g => ({ size: g.length, title: g[0].summary, tickets: g.map(t => t.ticket_number) })).sort((a, b) => b.size - a.size),
+    categories: Object.entries(CAT_PL).map(([k, v]) => ({ k, label: v, c: rows.filter(t => t.category === k).length })), priorities: ['high', 'medium', 'low'].map(k => ({ k, label: PRI[k], c: rows.filter(t => t.priority === k).length })),
+    keywords: topKw(rows, 8), summary: narrative({ officeName: 'الهيئة', days, total: S.total, resolved: S.done, open: S.open, avgHours: S.avg_hours, high: S.high, topKw: topKw(rows, 3), cats: Object.fromEntries(Object.entries(CAT_PL).map(([k, v]) => [v, rows.filter(t => t.category === k).length])) }) };
+}
+function officeReport(o, days, u) {
+  const since = new Date(Date.now() - days * 864e5), rows = db.prepare('SELECT * FROM tickets WHERE office_id=? AND created_at>=? ORDER BY created_at DESC').all(o.id, since.toISOString()); const S = stat(rows);
+  const f = d => d.toISOString().slice(0, 10);
+  return { title: 'التقرير الدوري – ' + o.name, period: `الفترة: ${f(since)} إلى ${f(new Date())}  (${days} يوماً)`, demo: process.env.DEMO !== '0', footer: 'الهيئة الطلابية · تقرير مكتب · سري للهيئة', by: (u && u.full_name) || 'الهيئة', date: f(new Date()),
+    kpis: [{ v: S.total, l: 'رسائل مستلمة' }, { v: S.done, l: 'منجزة' }, { v: S.open, l: 'قيد المتابعة' }, { v: S.high, l: 'عاجلة مفتوحة' }, { v: S.avg_hours == null ? '-' : (S.avg_hours < 24 ? Math.round(S.avg_hours) + ' h' : Math.round(S.avg_hours / 24) + ' d'), l: 'متوسط زمن الرد' }],
+    summary: narrative({ officeName: o.name, days, total: S.total, resolved: S.done, open: S.open, avgHours: S.avg_hours, high: S.high, topKw: topKw(rows, 3), cats: Object.fromEntries(Object.entries(CAT_PL).map(([k, v]) => [v, rows.filter(t => t.category === k).length])) }),
+    themes: topKw(rows, 6), rows: rows.map(t => ({ n: t.ticket_number.replace('ZU-2026-', ''), c: meta2(t.category), p: PRI[t.priority] || '-', s: STAT_AR[t.status] || t.status, m: t.summary || '' })) };
+}
+const meta2 = c => ({ inquiry: 'استفسار', suggestion: 'اقتراح', complaint: 'شكوى', technical: 'تقني' }[c] || c);
 // ---------- helpers ----------
 const rate = new Map();
 const limited = (ip, key, max, winMs) => { const k = key + ip, t = Date.now(); const a = (rate.get(k) || []).filter(x => t - x < winMs); a.push(t); rate.set(k, a); return a.length > max; };
@@ -148,7 +216,7 @@ async function api(req, res, url) {
     const n = db.prepare('SELECT COUNT(*) c FROM tickets').get().c + 1;
     const num = `ZU-${new Date().getFullYear()}-${String(n).padStart(4, '0')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     db.prepare('INSERT INTO tickets(ticket_number,category,faculty,academic_year,message,is_anonymous,contact_info,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(num, category, faculty, Math.min(7, Math.max(1, +b.academic_year || 1)), message, anon, contact, now(), now());
-    if (!(await flush())) { db.prepare('DELETE FROM tickets WHERE ticket_number=?').run(num); return send(res, 503, { error: 'تعذر حفظ رسالتك الآن ولم تُسجَّل. حاول بعد قليل.' }); }
+    tagTicket(num); if (!(await flush())) { db.prepare('DELETE FROM tickets WHERE ticket_number=?').run(num); return send(res, 503, { error: 'تعذر حفظ رسالتك الآن ولم تُسجَّل. حاول بعد قليل.' }); }
     notify(`تذكرة جديدة ${num}\nالنوع: ${CATS[category]}`);
     return send(res, 200, { ticket_number: num });
   }
@@ -180,7 +248,7 @@ async function api(req, res, url) {
     if (name.length < 3 || org.length < 2 || ph.replace(/\D/g, '').length < 7) return send(res, 400, { error: 'أكمل اسم الفعالية والجهة المنظمة ورقم الهاتف' });
     const cov = (Array.isArray(b.coverage_types) ? b.coverage_types : []).filter(x => COVER.includes(x)); if (!cov.length) return send(res, 400, { error: 'اختر نوع تغطية واحداً على الأقل' });
     const tr = 'MR-' + crypto.randomBytes(3).toString('hex').toUpperCase();
-    db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,tracking,created_at,submitted_by,office) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(name, org, ph, d.toISOString(), str(b.location, 150), JSON.stringify(cov), str(b.notes, 1000), tr, now(), cu.id, OFFICE[cu.role] || null);
+    db.prepare('INSERT INTO media_requests(event_name,organizer_name,organizer_phone,event_date,location,coverage_types,notes,tracking,created_at,submitted_by,office) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(name, org, ph, d.toISOString(), str(b.location, 150), JSON.stringify(cov), str(b.notes, 1000), tr, now(), cu.id, officeNameOf(cu));
     if (!(await flush())) { db.prepare('DELETE FROM media_requests WHERE tracking=?').run(tr); return send(res, 503, { error: 'تعذر حفظ طلبك الآن ولم يُسجَّل. حاول بعد قليل.' }); }
     notify(`طلب تغطية جديد ${tr}`);
     return send(res, 200, { tracking: tr });
@@ -198,10 +266,30 @@ async function api(req, res, url) {
   // ---------- admin ----------
   if (p.startsWith('/api/admin/')) {
     const a = p.slice(11);
-    if (a === 'tickets' && m === 'GET') { if (!need('tickets')) return; return send(res, 200, db.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all()); }
+    if (a === 'tickets' && m === 'GET') { if (!need('tickets')) return; const rows = db.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all(); const cl = cluster(rows); const on = Object.fromEntries(db.prepare('SELECT id,name FROM offices').all().map(o => [o.id, o.name]));
+      return send(res, 200, rows.map(t => ({ ...t, office_name: on[t.office_id] || null, cluster: cl[t.id] || null, draft: draftReply(t, on[t.office_id] || 'مكتب قضايا الطلبة') }))); }
+    if (a === 'offices' && m === 'GET') { if (!can(u, 'offices') && !can(u, 'tickets')) return send(res, 403, {}); const heads = db.prepare("SELECT id,full_name,email,office_id FROM users WHERE office_id IS NOT NULL").all(); return send(res, 200, db.prepare('SELECT * FROM offices ORDER BY id').all().map(o => ({ ...o, heads: heads.filter(h => h.office_id === o.id), tickets: db.prepare('SELECT COUNT(*) c FROM tickets WHERE office_id=?').get(o.id).c }))); }
+    if (a === 'offices' && m === 'POST') {
+      if (!need('offices')) return; const b = await json(req); const name = b && str(b.name, 60); if (!name || name.length < 3) return send(res, 400, { error: 'اكتب اسم المكتب' });
+      const kws = norm2(b.keywords || ''); const r = db.prepare('INSERT INTO offices(key,name,icon,keywords,created_at) VALUES(?,?,?,?,?)').run('custom_' + crypto.randomBytes(3).toString('hex'), name, str(b.icon, 8) || 'star', kws, now()); const oid = Number(r.lastInsertRowid);
+      if (b.head_email) { if (!/^\S+@\S+$/.test(b.head_email) || String(b.head_password || '').length < 8) { db.prepare('DELETE FROM offices WHERE id=?').run(oid); return send(res, 400, { error: 'بريد رئيس المكتب وكلمة مرور 8 أحرف' }); }
+        try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at,office_id) VALUES(?,?,?,?,?,?)').run(str(b.head_name, 80) || 'رئيس ' + name, str(b.head_email, 100).toLowerCase(), 'office_head', hash(String(b.head_password)), now(), oid); } catch { db.prepare('DELETE FROM offices WHERE id=?').run(oid); return send(res, 400, { error: 'البريد مستخدم' }); } }
+      if (!(await flush())) return send(res, 503, { error: 'تعذر الحفظ الآن' }); return send(res, 200, { ok: true, id: oid });
+    }
+    if ((mm = /^offices\/(\d+)$/.exec(a)) && (m === 'PATCH' || m === 'DELETE')) {
+      if (!need('offices')) return; const id = +mm[1];
+      if (m === 'DELETE') { if (db.prepare('SELECT 1 FROM tickets WHERE office_id=?').get(id)) { db.prepare('UPDATE offices SET active=0 WHERE id=?').run(id); } else db.prepare('DELETE FROM offices WHERE id=?').run(id); await flush(); return send(res, 200, { ok: true }); }
+      const b = await json(req); if (!b) return send(res, 400, {}); if (b.keywords !== undefined) db.prepare('UPDATE offices SET keywords=? WHERE id=?').run(norm2(b.keywords), id); if (b.name) db.prepare('UPDATE offices SET name=? WHERE id=?').run(str(b.name, 60), id); if (b.active !== undefined) db.prepare('UPDATE offices SET active=? WHERE id=?').run(b.active ? 1 : 0, id); await flush(); return send(res, 200, { ok: true });
+    }
+    if (a === 'insights' && m === 'GET') { if (!need('insights')) return; return send(res, 200, insights(+url.searchParams.get('days') || 30)); }
+    if (a === 'report' && m === 'GET') {
+      if (!need('insights')) return; const oid = +url.searchParams.get('office'), days = Math.min(365, +url.searchParams.get('days') || 30); const o = db.prepare('SELECT * FROM offices WHERE id=?').get(oid); if (!o) return send(res, 404, { error: 'مكتب غير موجود' });
+      const d = officeReport(o, days, u); return buildReport(d, buf => send(res, 200, buf, { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="report-office-${oid}-${now().slice(0, 10)}.pdf"` }));
+    }
     if ((mm = /^tickets\/(\d+)$/.exec(a)) && m === 'DELETE') { if (!need('users')) return; db.prepare('DELETE FROM tickets WHERE id=?').run(+mm[1]); await flush(); return send(res, 200, { ok: true }); }
     if ((mm = /^tickets\/(\d+)$/.exec(a)) && m === 'PATCH') {
       if (!need('tickets')) return; const b = await json(req); if (!b) return send(res, 400, {}); const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(+mm[1]); if (!t) return send(res, 404, {});
+      if (b.office_id !== undefined && db.prepare('SELECT 1 FROM offices WHERE id=?').get(+b.office_id)) db.prepare('UPDATE tickets SET office_id=? WHERE id=?').run(+b.office_id, t.id);
       const status = TSTAT.includes(b.status) ? b.status : t.status; const reply = b.official_reply !== undefined ? str(b.official_reply, 3000) : t.official_reply;
       let pub = b.is_public !== undefined ? (b.is_public ? 1 : 0) : t.is_public; if (pub && !reply) return send(res, 400, { error: 'اكتب رد الهيئة قبل النشر في الصفحة العامة' });
       const pq = b.public_question !== undefined ? str(b.public_question, 500) : t.public_question;
@@ -239,7 +327,7 @@ async function api(req, res, url) {
     if (a === 'team' && m === 'GET') { if (!need('requests')) return; return send(res, 200, db.prepare('SELECT id,full_name,role FROM users').all()); }
     if (a === 'tg-chats' && m === 'GET') { if (!need('users')) return; const tk = process.env.TG_TOKEN; if (!tk) return send(res, 200, { chats: [] }); try { const r = await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getUpdates`)).json(); const me = await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getMe`)).json(); const wh = (await (await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/bot${tk}/getWebhookInfo`)).json()).result || {}; const seen = new Map(); for (const x of r.result || []) { const c = (x.message || x.my_chat_member || {}).chat; if (c) seen.set(c.id, { id: c.id, type: c.type, name: c.first_name || c.title || '' }); } return send(res, 200, { chats: [...seen.values()], webhook: { set: !!wh.url, pending: wh.pending_update_count, err: wh.last_error_message || null }, bot: me.result && me.result.username, ok: r.ok, description: r.description || null, updates: (r.result || []).length }); } catch (e) { return send(res, 200, { chats: [], error: String(e && e.message || e).slice(0, 100) }); } }
     if (a === 'users' && m === 'GET') { if (!need('users')) return; return send(res, 200, db.prepare('SELECT id,full_name,email,role,created_at FROM users').all()); }
-    if (a === 'users' && m === 'POST') { if (!need('users')) return; const b = await json(req); if (!b || !ROLES[b.role] || String(b.password || '').length < 8 || !/^\S+@\S+$/.test(b.email || '')) return send(res, 400, { error: 'تحقق من الاسم والبريد والدور وكلمة مرور 8 أحرف' }); try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at) VALUES(?,?,?,?,?)').run(str(b.full_name, 80), str(b.email, 100).toLowerCase(), b.role, hash(String(b.password)), now()); } catch { return send(res, 400, { error: 'البريد مستخدم' }); } return send(res, 200, { ok: true }); }
+    if (a === 'users' && m === 'POST') { if (!need('users')) return; const b = await json(req); if (!b || !ROLES[b.role] || b.role === 'office_head' || String(b.password || '').length < 8 || !/^\S+@\S+$/.test(b.email || '')) return send(res, 400, { error: 'تحقق من الاسم والبريد والدور وكلمة مرور 8 أحرف' }); try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at) VALUES(?,?,?,?,?)').run(str(b.full_name, 80), str(b.email, 100).toLowerCase(), b.role, hash(String(b.password)), now()); } catch { return send(res, 400, { error: 'البريد مستخدم' }); } return send(res, 200, { ok: true }); }
     if ((mm = /^users\/(\d+)$/.exec(a)) && m === 'DELETE') { if (!need('users')) return; if (+mm[1] === u.id) return send(res, 400, { error: 'لا يمكنك حذف نفسك' }); db.prepare('DELETE FROM users WHERE id=?').run(+mm[1]); db.prepare('DELETE FROM sessions WHERE user_id=?').run(+mm[1]); return send(res, 200, { ok: true }); }
     if (a === 'stats') {
       if (!need('stats')) return; const month = url.searchParams.get('month') || now().slice(0, 7); const like = month + '%';

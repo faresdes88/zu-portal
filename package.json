@@ -10,6 +10,8 @@
  "author": "",
  "license": "ISC",
  "dependencies": {
+  "arabic-reshaper": "^1.1.0",
+  "pdfkit": "^0.21.0",
   "qrcode-generator": "^2.0.4"
  },
  "engines": {

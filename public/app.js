@@ -3,7 +3,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const ST = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded: 'حوّلتها الهيئة للعمادة', resolved: 'تم الرد', published_faq: 'منشورة في الأسئلة الشائعة' };
 const RST = { pending: 'قيد الانتظار', approved: 'موافق عليه', assigned: 'تم التكليف', completed: 'تمت التغطية' };
 const ESTAT = { upcoming: 'قادمة', ongoing: 'جارية', completed: 'انتهت', cancelled: 'ملغاة' };
-const ROLE = { super_admin: 'مدير', media_editor: 'محرر إعلامي', coordinator: 'منسق', office_media: 'رئيس مكتب الإعلام', office_organization: 'رئيس مكتب التنظيم', office_activities: 'رئيس مكتب الأنشطة', office_archive: 'رئيس مكتب الأرشيف', office_students: 'رئيس مكتب قضايا الطلبة' };
+const ROLE = { office_head: 'رئيس مكتب', super_admin: 'مدير', media_editor: 'محرر إعلامي', coordinator: 'منسق', office_media: 'رئيس مكتب الإعلام', office_organization: 'رئيس مكتب التنظيم', office_activities: 'رئيس مكتب الأنشطة', office_archive: 'رئيس مكتب الأرشيف', office_students: 'رئيس مكتب قضايا الطلبة' };
 const cur = () => meta.me || meta.head;
 const covOK = () => !!cur();
 const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
@@ -197,7 +197,7 @@ async function calendar() {
   document.querySelectorAll('.cal em').forEach(x => x.onclick = () => { const e = all.find(z => z.id == x.dataset.id); alert(`${e.title}\n${fmtD(e.start_time)} ${fmtT(e.start_time)}\n${e.location}`); });
 }
 // ---------- admin ----------
-let A = { tab: 'tickets', tf: '' };
+let A = { tab: 'insights', tf: '' };
 function login(msg) {
   shell(`<h1>دخول الهيئة الطلابية</h1><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/admin');
   $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); admin(); } catch (er) { flash($('#m'), er.message); } };
@@ -209,16 +209,16 @@ function headsLogin(msg) {
 }
 async function admin() {
   if (!meta.me) return login();
-  const perms = { super_admin: ['tickets', 'events', 'requests', 'stats', 'users', 'brand'], media_editor: ['tickets', 'events', 'stats'], coordinator: ['requests', 'events', 'stats'] }[meta.me.role];
+  const perms = { super_admin: ['insights', 'offices', 'tickets', 'events', 'requests', 'stats', 'users', 'brand'], media_editor: ['insights', 'tickets', 'events', 'stats'], coordinator: ['requests', 'events', 'stats'] }[meta.me.role];
   if (!perms) { location.hash = '#/request'; return; }
   if (!perms.includes(A.tab)) A.tab = perms[0];
-  const names = { tickets: 'التذاكر', events: 'الرزنامة', requests: 'طلبات التغطية', stats: 'الإحصائيات', users: 'الفريق', brand: 'الهوية والشعار' };
+  const names = { insights: '✦ الذكاء', offices: 'المكاتب والتقارير', tickets: 'التذاكر', events: 'الرزنامة', requests: 'طلبات التغطية', stats: 'الإحصائيات', users: 'الفريق', brand: 'الهوية والشعار' };
   shell(`<h1>لوحة الهيئة الطلابية</h1><p class="sub">${esc(meta.me.full_name)} · ${ROLE[meta.me.role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw">تغيير كلمة المرور</a></p>
   <div class="tabs">${perms.map(p => `<button data-t="${p}" class="${A.tab === p ? 'on' : ''}">${names[p]}</button>`).join('')}</div><div id="pane">...</div>`, '#/admin');
   document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { A.tab = b.dataset.t; admin(); });
   $('#lo').onclick = async e => { e.preventDefault(); await api('/api/logout', { method: 'POST' }); meta.me = null; location.hash = '#/'; };
   $('#pw').onclick = async e => { e.preventDefault(); const p = prompt('كلمة المرور الجديدة (8 أحرف على الأقل)'); if (p) try { await api('/api/password', { method: 'POST', body: { password: p } }); alert('تم'); } catch (er) { alert(er.message); } };
-  try { await { tickets: aTickets, events: aEvents, requests: aRequests, stats: aStats, users: aUsers, brand: aBrand }[A.tab](); } catch (e) { $('#pane').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  try { await { insights: aInsights, offices: aOffices, tickets: aTickets, events: aEvents, requests: aRequests, stats: aStats, users: aUsers, brand: aBrand }[A.tab](); } catch (e) { $('#pane').innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
 }
 async function aTickets() {
   const all = await api('/api/admin/tickets'); const list = all.filter(t => !A.tf || t.status === A.tf);
