@@ -67,7 +67,7 @@ async function home() {
   const nx = ev[0], strip = ev.slice(0, 8), upcCov = cov.items.filter(i => i.status !== 'completed' && new Date(i.event_date) >= new Date()).slice(-3).reverse();
   const hints = ['كشف علامات', 'تسجيل المواد', 'الدوام', 'مكتبة'];
   shell(`<section class="hero"><img class="hl" src="${esc(LOGO())}" alt="شعار الهيئة الطلابية"><div class="hi">${ico('star', 16)} ${greet()}</div><h1>بوابة الهيئة الطلابية</h1>
-    <p>صوتك يوصل للهيئة الطلابية بدون ما تعرّف عن نفسك، وفعاليات الجامعة بمكان واحد، وتغطيتك الإعلامية بطلب واحد.</p>
+    <p>صوتك يوصل للهيئة الطلابية بدون ما تعرّف عن نفسك، وفعاليات الجامعة بمكان واحد، وأخبار الهيئة وتغطياتها.</p>
     <div class="ask"><input id="ask" placeholder="اسأل أي شيء: كشف علامات، تسجيل، فعالية..." autocomplete="off"><button aria-label="بحث">${ico('search')}</button></div>
     <div class="chips">${hints.map(h => `<button data-h="${h}">${h}</button>`).join('')}<a href="#/about">شو فائدة المنصة؟</a></div><div id="ans"></div></section>
   <div class="nxt">${nx ? `<div class="cd"><small>${ico('clock', 15)} الفعالية القادمة · ${dayLabel(nx.start_time)}</small><h3>${esc(nx.title)}</h3><div class="meta">${ico('pin', 14)} ${esc(nx.location || '')} · ${fmtD(nx.start_time)} ${fmtT(nx.start_time)}</div>
