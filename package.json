@@ -4,7 +4,7 @@
  "description": "",
  "main": "index.js",
  "scripts": {
-  "start": "node server.mjs"
+  "start": "node --experimental-sqlite server.mjs"
  },
  "keywords": [],
  "author": "",

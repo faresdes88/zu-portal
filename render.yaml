@@ -4,11 +4,11 @@ services:
     runtime: node
     plan: free
     buildCommand: npm install
-    startCommand: node server.mjs
+    startCommand: node --experimental-sqlite server.mjs
     healthCheckPath: /api/meta
     envVars:
       - key: NODE_VERSION
-        value: 22.12.0
+        value: 22.14.0
       - key: SECURE
         value: "1"
       - key: DATA_DIR
