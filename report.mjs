@@ -46,14 +46,14 @@ export function buildReport(d, cb) {
   y = 134;
   if (d.demo) { doc.roundedRect(L, y - 4, W - 80, 22, 4).fill('#FFF1EB'); doc.fillColor(O); T('نسخة تجريبية: كل الأرقام والنصوص أدناه بيانات وهمية للتجربة.', { size: 9, color: O, right: R - 8 }); y += 6; }
   // KPI boxes (right to left)
-  const k = d.kpis, bw = (W - 80 - 12 * (k.length - 1)) / k.length;
+  const k = d.kpis || [], bw = (W - 80 - 12 * (k.length - 1)) / k.length;
   k.forEach((kp, i) => { const x = R - bw * (i + 1) - 12 * i; doc.roundedRect(x, y, bw, 62, 8).lineWidth(0.8).strokeColor(LN).stroke();
     doc.rect(x + bw - 4, y + 12, 4, 38).fill(i % 2 ? O : G);
     doc.fillColor(G).font('LB').fontSize(20); const nw = doc.widthOfString(String(kp.v)); doc.text(String(kp.v), x + (bw - nw) / 2, y + 8, { lineBreak: false });
     const lw = wrap(kp.l, 9, bw - 10)[0]; const tot = lw.reduce((s, w) => s + wid(w, 9) + 3, -3); const save = y; drawLine(lw, 9, x + (bw + tot) / 2, GR)(y + 38); });
-  y += 84;
+  y += k.length ? 84 : 0;
   const H2 = t => { y += 6; if (y > H - 120) newPage(); doc.rect(R - 4, y + 3, 4, 16).fill(O); T(t, { size: 13, b: true, color: G, right: R - 12, gap: 2 }); };
-  H2('ملخص ذكي'); T(d.summary, { size: 10.5, color: TX, gap: 4 });
+  H2(d.heading || 'ملخص ذكي'); T(d.summary, { size: 10.5, color: TX, gap: 4 });
   if (d.themes && d.themes.length) { H2('أكثر المواضيع تكراراً'); T(d.themes.join('  ·  '), { size: 10.5, gap: 4 }); }
   if (d.rows.length) {
     H2('تفاصيل الرسائل (بدون أي بيانات تعريفية)');

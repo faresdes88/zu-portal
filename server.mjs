@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import qrcode from 'qrcode-generator';
 import { analyze, draftReply, cluster, narrative, tokens, DEFAULT_KW } from './smart.mjs';
 import { buildReport } from './report.mjs';
+import { anonymize, screen, studentChat, officeAssist, draftWithModel, reportText, aiOn, cfg, quota } from './ai.mjs';
 
 const PORT = +process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.resolve('data');
@@ -154,6 +155,18 @@ function officeReport(o, days, u) {
     themes: topKw(rows, 6), rows: rows.map(t => ({ n: t.ticket_number.replace('ZU-2026-', ''), c: meta2(t.category), p: PRI[t.priority] || '-', s: STAT_AR[t.status] || t.status, m: t.summary || '' })) };
 }
 const meta2 = c => ({ inquiry: 'استفسار', suggestion: 'اقتراح', complaint: 'شكوى', technical: 'تقني' }[c] || c);
+
+const STATIC_KB = [
+  { id: 'kb-voice', title: 'كيف أرسل شكوى أو اقتراح؟', text: 'من صفحة «صوت الطالب» تكتب رسالتك وتختار النوع. الإرسال مجهول افتراضياً، وبتاخد رقم تتبع لتعرف حالة رسالتك دون ذكر اسمك.' },
+  { id: 'kb-track', title: 'كيف أتابع رسالتي؟', text: 'اكتب رقم التتبع الذي وصلك في صفحة «صوت الطالب» لتعرف حالتها: جديدة، قيد المراجعة، محوّلة أو منجزة، مع رد الهيئة إن وُجد.' },
+  { id: 'kb-cover', title: 'كيف أطلب تغطية إعلامية لفعالية؟', text: 'من صفحة «التغطية» تعبّي الطلب قبل موعد الفعالية بـ 72 ساعة على الأقل. يراجعه مكتب الإعلام ويرد بالموافقة أو الاعتذار.' },
+  { id: 'kb-priv', title: 'هل رسائلي سرية؟', text: 'نعم. الإرسال مجهول افتراضياً، ولا نطلب منك اسماً. لا ترسل معلومات شخصية حقيقية في نص الرسالة. كل مكتب يرى رسائل مكتبه فقط.' },
+  { id: 'kb-about', title: 'من يدير المنصة؟', text: 'المنصة تتبع الهيئة الطلابية وليست الإدارة الرسمية للجامعة. للأمور الرسمية راجع شؤون الطلبة.' }
+];
+const kbDocs = () => [...STATIC_KB,
+  ...db.prepare("SELECT ticket_number,public_question,message,official_reply FROM tickets WHERE is_public=1 AND official_reply IS NOT NULL").all().map(r => ({ id: r.ticket_number, title: r.public_question || r.message, text: r.official_reply })),
+  ...db.prepare("SELECT id,title,description,location,start_time FROM events WHERE status!='cancelled' AND end_time>=?").all(now()).map(e => ({ id: 'ev' + e.id, title: 'فعالية: ' + e.title, text: `${e.title}. ${e.description || ''} المكان: ${e.location || 'يُعلن لاحقاً'}. الموعد: ${String(e.start_time).slice(0, 16).replace('T', ' ')}.` }))];
+const staffNames = () => db.prepare('SELECT full_name FROM users').all().flatMap(u => String(u.full_name || '').split(/\s+/)).filter(w => w.length > 2 && !/^(ال|رئيس|مدير|مكتب|هيئة|admin)/i.test(w));
 // ---------- helpers ----------
 const rate = new Map();
 const limited = (ip, key, max, winMs) => { const k = key + ip, t = Date.now(); const a = (rate.get(k) || []).filter(x => t - x < winMs); a.push(t); rate.set(k, a); return a.length > max; };
@@ -181,7 +194,7 @@ async function api(req, res, url) {
   const needCov = () => { if (!can(cu, 'coverage')) { send(res, 401, { error: 'يلزم تسجيل الدخول' }); return false; } return true; };
 
   const logo = () => db.prepare("SELECT v FROM settings WHERE k='logo'").get()?.v || null;
-  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, head: hu, telegram: !!process.env.TG_TOKEN, logo: logo(), persistent: !!(SB && SBK), demo: process.env.DEMO !== '0' });
+  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, head: hu, telegram: !!process.env.TG_TOKEN, ai: aiOn() ? 'model' : 'local', logo: logo(), persistent: !!(SB && SBK), demo: process.env.DEMO !== '0' });
   if (p === '/api/health') return send(res, 200, { persistent: !!(SB && SBK), snapshot: snapState });
   if (p === '/api/pulse') {
     const c = q => db.prepare(q).get().c;
@@ -217,12 +230,43 @@ async function api(req, res, url) {
       const b = await json(req); if (!b) return send(res, 400, {}); const st = ['in_review', 'forwarded', 'resolved'].includes(b.status) ? b.status : t.status; const rp = b.official_reply !== undefined ? str(b.official_reply, 3000) : t.official_reply;
       db.prepare('UPDATE tickets SET status=?,official_reply=?,updated_at=? WHERE id=?').run(st, rp, now(), t.id); await flush(); return send(res, 200, { ok: true });
     }
+    if (sub === '/assistant' && m === 'POST') {
+      if (limited(String(hu.id), 'oa', 30, 3600000)) return send(res, 429, { error: 'وصلت للحد الساعي للمساعد' });
+      const b = await json(req); const q = str(b && b.q, 400); if (q.length < 2) return send(res, 400, {});
+      const sc = screen(q, { scope: 'office' }); if (sc) return send(res, 200, { answer: sc.answer, refs: {}, mode: 'safe' });
+      const rows = db.prepare('SELECT * FROM tickets WHERE office_id=? ORDER BY created_at DESC').all(mine.id);
+      return send(res, 200, await officeAssist(q, { office: mine, rows, S: stat(rows), topKw, cluster, narrative, extraNames: staffNames() }));
+    }
+    if ((m2 = /^\/tickets\/(\d+)\/draft$/.exec(sub)) && m === 'POST') {
+      if (limited(String(hu.id), 'od', 40, 3600000)) return send(res, 429, { error: 'وصلت للحد الساعي' });
+      const t = db.prepare('SELECT * FROM tickets WHERE id=? AND office_id=?').get(+m2[1], mine.id); if (!t) return send(res, 404, { error: 'غير موجودة' });
+      return send(res, 200, await draftWithModel(t, mine.name, draftReply(t, mine.name), staffNames()));
+    }
+    if (sub === '/report-ai' && m === 'GET') {
+      if (limited(String(hu.id), 'orp', 10, 3600000)) return send(res, 429, { error: 'محاولات كثيرة' });
+      const days = Math.min(365, +url.searchParams.get('days') || 30), rep = officeReport(mine, days, hu);
+      const rows = db.prepare('SELECT * FROM tickets WHERE office_id=? AND created_at>=?').all(mine.id, new Date(Date.now() - days * 864e5).toISOString());
+      const rt = await reportText(mine, stat(rows), rows, rep.summary, staffNames()); rep.summary = rt.text;
+      return buildReport(rep, buf => send(res, 200, buf, { 'content-type': 'application/pdf', 'x-ai-mode': rt.mode, 'content-disposition': `attachment; filename="report-ai-${now().slice(0, 10)}.pdf"` }));
+    }
     if (sub === '/report' && m === 'GET') { const days = Math.min(365, +url.searchParams.get('days') || 30); return buildReport(officeReport(mine, days, hu), buf => send(res, 200, buf, { 'content-type': 'application/pdf', 'content-disposition': `attachment; filename="report-${now().slice(0, 10)}.pdf"` })); }
     return send(res, 404, {});
   }
   if (p === '/api/logout' && m === 'POST') { const mm = /sid=([a-f0-9]+)/.exec(req.headers.cookie || ''); if (mm) db.prepare('DELETE FROM sessions WHERE sid=?').run(mm[1]); return send(res, 200, { ok: true }, { 'set-cookie': 'sid=; Path=/; Max-Age=0' }); }
   if (p === '/api/password' && m === 'POST') { if (!u) return send(res, 401, {}); const b = await json(req); if (!b || String(b.password || '').length < 8) return send(res, 400, { error: 'كلمة المرور 8 أحرف على الأقل' }); db.prepare('UPDATE users SET pass=? WHERE id=?').run(hash(String(b.password)), u.id); return send(res, 200, { ok: true }); }
 
+  // ---------- AI: student chat (public, grounded, rate limited) ----------
+  if (p === '/api/chat' && m === 'POST') {
+    if (limited(I, 'ch', 10, 600000) || limited(I, 'chd', 40, 864e5)) return send(res, 429, { error: 'وصلت للحد المسموح حالياً. جرّب بعد قليل أو اقرأ أرشيف الأسئلة.' });
+    const b = await json(req); const q = str(b && b.q, 500); if (q.length < 3) return send(res, 400, { error: 'اكتب سؤالك' });
+    const sc = screen(q); if (sc) return send(res, 200, { answer: sc.answer, sources: [], mode: 'safe', refused: sc.stop });
+    return send(res, 200, await studentChat(q, kbDocs()));
+  }
+  if (p === '/api/chat/pdf' && m === 'POST') {
+    if (limited(I, 'chp', 6, 600000)) return send(res, 429, { error: 'محاولات كثيرة' });
+    const b = await json(req); const text = str(b && b.text, 3000); if (text.length < 5) return send(res, 400, {});
+    return buildReport({ title: str(b.title, 80) || 'ملف من مساعد الهيئة', period: now().slice(0, 10), demo: process.env.DEMO !== '0', footer: 'الهيئة الطلابية · منصة طلابية لا تمثّل إدارة الجامعة', plain: true, heading: 'النص', kpis: [], summary: text, themes: [], rows: [] }, buf => send(res, 200, buf, { 'content-type': 'application/pdf', 'content-disposition': 'attachment; filename="answer.pdf"' }));
+  }
   // public: tickets
   if (p === '/api/tickets' && m === 'POST') {
     if (limited(I, 'tk', 5, 600000)) return send(res, 429, { error: 'أرسلت رسائل كثيرة، حاول بعد قليل' });

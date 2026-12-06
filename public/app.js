@@ -46,9 +46,9 @@ const covChip = c => `<span>${ico(COVI[c] || 'star', 15)}${esc(c)}</span>`;
 const LOGO = () => meta.logo || '/logo.png';
 
 function shell(html, route) {
-  const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/calendar', 'الرزنامة', 'cal'], ['#/request', 'التغطية', 'cam'], ['#/about', 'عن المنصة', 'info']];
+  const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/ask', 'اسأل الذكاء', 'star'], ['#/calendar', 'الرزنامة', 'cal'], ['#/request', 'التغطية', 'cam'], ['#/about', 'عن المنصة', 'info']];
   const Lv = (covOK() ? L : L.filter(x => x[0] !== '#/request')).concat(meta.head ? [['#/office', 'مكتبي', 'user']] : []);
-  const B = [L[0], L[1], L[3], covOK() ? L[4] : null, L[2]].filter(Boolean);
+  const B = [L[0], L[1], L[4], covOK() ? L[5] : null, L[3]].filter(Boolean);
   const adm = ['#/admin', meta.me ? 'لوحة الهيئة' : 'دخول الهيئة', 'shield'];
   $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>الهيئة الطلابية</b><small>جامعة الزيتونة الدولية</small></div></a>
   <nav class="dt">${Lv.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}${covOK() ? '' : `<a href="#/heads" class="hd ${route === '#/heads' ? 'on' : ''}">${ico('lock', 15)}رؤساء المكاتب</a>`}</nav>
@@ -294,7 +294,7 @@ async function aBrand() {
 async function loadMeta() { meta = await api('/api/meta'); }
 async function route() {
   const h = location.hash || '#/'; scrollTo(0, 0);
-  try { if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/calendar': calendar, '#/request': request, '#/office': officePage, '#/about': about, '#/admin': admin, '#/heads': headsLogin }[h] || home; await fn(); }
+  try { if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/ask': askPage, '#/calendar': calendar, '#/request': request, '#/office': officePage, '#/about': about, '#/admin': admin, '#/heads': headsLogin }[h] || home; await fn(); }
   catch (e) { shell(`<div class="msg err">${esc(e.message)}</div>`, h); }
 }
 window.addEventListener('hashchange', route);
