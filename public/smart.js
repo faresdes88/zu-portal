@@ -241,8 +241,10 @@ async function officesPage() {
 
 async function doorPage(key) {
   const O = await api('/api/offices/public'); const o = O.find(x => x.key === key); if (!o) { location.hash = '#/offices'; return; }
-  if (meta.head) { location.hash = '#/office'; return officePage(); }
-  shell(`<h1>دخول ${esc(o.name)}</h1><p class="sub">بوابة خاصة بمسؤول المكتب وأعضائه. تدخل مباشرة إلى مساحة عمل ${esc(o.name)} فقط.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m"></div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/offices');
+  if (meta.head && meta.head.office_key === key) { OT = 'home'; location.hash = '#/office'; return officePage(); }
+  const other = meta.head ? `<div class="msg err" style="margin-bottom:12px">أنت مسجّل الآن بحساب مكتب آخر (${esc(meta.head.full_name)}). سجّل الدخول بحساب ${esc(o.name)} للمتابعة، أو <a href="#" id="lo3">اخرج من الحساب الحالي</a>.</div>` : '';
+  shell(`<h1>دخول ${esc(o.name)}</h1>${other}<p class="sub">بوابة خاصة بمسؤول المكتب وأعضائه. تدخل مباشرة إلى مساحة عمل ${esc(o.name)} فقط.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m"></div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/offices');
+  if ($('#lo3')) $('#lo3').onclick = async e => { e.preventDefault(); await api('/api/heads/logout', { method: 'POST' }); meta.head = null; doorPage(key); };
   $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: { ...Object.fromEntries(new FormData($('#f'))), office: key } }); await loadMeta(); OT = 'home'; location.hash = '#/office'; route(); } catch (er) { flash($('#m'), er.message); } };
 }
 

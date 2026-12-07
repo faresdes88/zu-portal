@@ -201,7 +201,7 @@ async function api(req, res, url) {
   const needCov = () => { if (!can(cu, 'coverage')) { send(res, 401, { error: 'يلزم تسجيل الدخول' }); return false; } return true; };
 
   const logo = () => db.prepare("SELECT v FROM settings WHERE k='logo'").get()?.v || null;
-  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, head: hu, telegram: !!process.env.TG_TOKEN, ai: aiOn() ? 'model' : 'local', logo: logo(), persistent: !!(SB && SBK), demo: process.env.DEMO !== '0' });
+  if (p === '/api/meta') return send(res, 200, { faculties: FACULTIES, categories: CATS, coverage: COVER, me: u, head: hu && { ...hu, office_key: (db.prepare('SELECT o.key FROM offices o JOIN users x ON x.office_id=o.id WHERE x.id=?').get(hu.id) || {}).key || null }, telegram: !!process.env.TG_TOKEN, ai: aiOn() ? 'model' : 'local', logo: logo(), persistent: !!(SB && SBK), demo: process.env.DEMO !== '0' });
   if (p === '/api/health') return send(res, 200, { persistent: !!(SB && SBK), snapshot: snapState });
   if (p === '/api/pulse') {
     const c = q => db.prepare(q).get().c;
