@@ -14,10 +14,12 @@ const DATA = process.env.DATA_DIR || path.resolve('data');
 const PUB = path.resolve('public');
 fs.mkdirSync(path.join(DATA, 'uploads'), { recursive: true });
 const SB = process.env.SUPABASE_URL, SBK = process.env.SUPABASE_KEY;
+// staging only ever uses snapshot row 2; row 1 is the live portal's and is never read or written here
+const SNAP = 2;
 const sbh = { apikey: SBK, ...(SBK && !SBK.startsWith('sb_') ? { authorization: 'Bearer ' + SBK } : {}), 'content-type': 'application/json' };
 if (SB && SBK && !fs.existsSync(path.join(DATA, 'zu.db'))) {
   try {
-    const r = await fetch(SB + '/rest/v1/zu_snapshot?id=eq.' + (+process.env.SNAP_ID || 1) + '&select=data', { headers: sbh });
+    const r = await fetch(SB + '/rest/v1/zu_snapshot?id=eq.' + SNAP + '&select=data', { headers: sbh });
     const j = await r.json();
     if (j[0]?.data) { const o = JSON.parse(j[0].data); fs.writeFileSync(path.join(DATA, 'zu.db'), Buffer.from(o.db, 'base64')); for (const [n, b] of Object.entries(o.up || {})) fs.writeFileSync(path.join(DATA, 'uploads', path.basename(n)), Buffer.from(b, 'base64')); console.log('restored snapshot'); }
   } catch (e) { console.log('restore failed', e.message); }
@@ -28,7 +30,7 @@ const doSnap = async () => { if (!SB || !SBK) return true; try {
   db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   const up = {}; for (const n of fs.readdirSync(path.join(DATA, 'uploads'))) up[n] = fs.readFileSync(path.join(DATA, 'uploads', n)).toString('base64');
   const data = JSON.stringify({ db: fs.readFileSync(path.join(DATA, 'zu.db')).toString('base64'), up });
-  const r = await fetch(SB + '/rest/v1/zu_snapshot', { method: 'POST', headers: { ...sbh, prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: +process.env.SNAP_ID || 1, data, updated_at: new Date().toISOString() }), signal: AbortSignal.timeout(+process.env.SNAP_TIMEOUT_MS || 8000) });
+  const r = await fetch(SB + '/rest/v1/zu_snapshot', { method: 'POST', headers: { ...sbh, prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ id: SNAP, data, updated_at: new Date().toISOString() }), signal: AbortSignal.timeout(+process.env.SNAP_TIMEOUT_MS || 8000) });
   if (!r.ok) throw new Error('status ' + r.status);
   snapState = { ok: true, at: new Date().toISOString(), err: null, dirty: false }; return true;
 } catch (e) { snapState = { ...snapState, ok: false, err: e.message, dirty: true }; console.log('snapshot failed', e.message); return false; } };
