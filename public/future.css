@@ -58,3 +58,4 @@ input,select,textarea{border-radius:14px}
 .x{flex:0 0 32px!important;width:32px;min-width:32px}
 .seg{display:flex;height:12px;border-radius:99px;overflow:hidden;background:#eef2ef}.seg i{display:block}.lgd{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:12.5px;color:#4f4f4f}.lgd i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:4px}
 .chips span.miss{background:#fff1eb;border-color:#f37041;color:#c4501f}.it{cursor:pointer}
+.hds{margin-top:10px}.hrow{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.hrow input{flex:1 1 140px;min-width:0}.hrow .btn{white-space:nowrap}

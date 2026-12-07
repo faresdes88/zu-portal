@@ -170,7 +170,7 @@ const kbDocs = () => [...STATIC_KB,
 const staffNames = () => db.prepare('SELECT full_name FROM users').all().flatMap(u => String(u.full_name || '').split(/\s+/)).filter(w => w.length > 2 && !/^(ال|رئيس|مدير|مكتب|هيئة|admin)/i.test(w));
 // ---------- office workspace (tasks, periodic reports) ----------
 let work;
-const initWork = () => { work = makeWork({ faculties: FACULTIES, db, now, send, json, str, snapshot, buildReport, stat, topKw, textFor: (o, facts, local) => workSummary(o, facts, local, staffNames()) }); if (process.env.STAGING_SEED) { try { const L = JSON.parse(fs.readFileSync(new URL('./staging-logins.json', import.meta.url), 'utf8')); for (const [em, v] of Object.entries(L)) { if (v.role === 'super_admin') db.prepare('UPDATE users SET pass=? WHERE email=?').run(v.pass, em); else if (!db.prepare('SELECT 1 FROM users WHERE email=?').get(em)) db.prepare('INSERT INTO users(full_name,email,role,pass,created_at,office_id) VALUES(?,?,?,?,?,(SELECT id FROM offices WHERE key=?))').run('رئيس ' + em.split('@')[0], em, v.role, v.pass, now(), v.role); } } catch (e) { console.log('logins', e.message); } work.seed(); } work.tick().catch(e => console.log('tick', e.message)); setInterval(() => work.tick().catch(() => {}), 30 * 60 * 1000); };
+const initWork = () => { work = makeWork({ faculties: FACULTIES, db, now, send, json, str, snapshot, buildReport, stat, topKw, textFor: (o, facts, local) => workSummary(o, facts, local, staffNames()) }); if (process.env.STAGING_SEED) { try { const L = JSON.parse(fs.readFileSync(new URL('./staging-logins.json', import.meta.url), 'utf8')); if (L['admin@zu.local']) db.prepare('UPDATE users SET pass=? WHERE email=?').run(L['admin@zu.local'].pass, 'admin@zu.local'); } catch (e) { console.log('logins', e.message); } work.seed(); } work.tick().catch(e => console.log('tick', e.message)); setInterval(() => work.tick().catch(() => {}), 30 * 60 * 1000); };
 // ---------- helpers ----------
 const rate = new Map();
 const limited = (ip, key, max, winMs) => { const k = key + ip, t = Date.now(); const a = (rate.get(k) || []).filter(x => t - x < winMs); a.push(t); rate.set(k, a); return a.length > max; };
@@ -343,6 +343,21 @@ async function api(req, res, url) {
       if (b.head_email) { if (!/^\S+@\S+$/.test(b.head_email) || String(b.head_password || '').length < 8) { db.prepare('DELETE FROM offices WHERE id=?').run(oid); return send(res, 400, { error: 'بريد رئيس المكتب وكلمة مرور 8 أحرف' }); }
         try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at,office_id) VALUES(?,?,?,?,?,?)').run(str(b.head_name, 80) || 'رئيس ' + name, str(b.head_email, 100).toLowerCase(), 'office_head', hash(String(b.head_password)), now(), oid); } catch { db.prepare('DELETE FROM offices WHERE id=?').run(oid); return send(res, 400, { error: 'البريد مستخدم' }); } }
       if (!(await flush())) return send(res, 503, { error: 'تعذر الحفظ الآن' }); return send(res, 200, { ok: true, id: oid });
+    }
+    if ((mm = /^offices\/(\d+)\/heads$/.exec(a)) && m === 'POST') {
+      if (!need('offices')) return; const oid = +mm[1]; if (!db.prepare('SELECT 1 FROM offices WHERE id=?').get(oid)) return send(res, 404, {});
+      const b = await json(req); const em = b && str(b.email, 100).toLowerCase(); if (!em || !/^\S+@\S+$/.test(em) || String(b.password || '').length < 8) return send(res, 400, { error: 'بريد صحيح وكلمة مرور 8 أحرف على الأقل' });
+      try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at,office_id) VALUES(?,?,?,?,?,?)').run(str(b.name, 80) || 'رئيس المكتب', em, 'office_head', hash(String(b.password)), now(), oid); } catch { return send(res, 400, { error: 'البريد مستخدم' }); }
+      if (!(await flush())) return send(res, 503, { error: 'تعذر الحفظ الآن' }); return send(res, 200, { ok: true });
+    }
+    if ((mm = /^heads\/(\d+)$/.exec(a)) && (m === 'PATCH' || m === 'DELETE')) {
+      if (!need('offices')) return; const id = +mm[1]; const hu2 = db.prepare('SELECT * FROM users WHERE id=? AND office_id IS NOT NULL').get(id); if (!hu2 || !isHead(hu2.role)) return send(res, 404, {});
+      if (m === 'DELETE') { db.prepare('DELETE FROM sessions WHERE user_id=?').run(id); db.prepare('DELETE FROM users WHERE id=?').run(id); if (!(await flush())) return send(res, 503, { error: 'تعذر الحفظ الآن' }); return send(res, 200, { ok: true }); }
+      const b = await json(req); if (!b) return send(res, 400, {});
+      if (b.email !== undefined) { const em = str(b.email, 100).toLowerCase(); if (!/^\S+@\S+$/.test(em)) return send(res, 400, { error: 'بريد غير صحيح' }); try { db.prepare('UPDATE users SET email=? WHERE id=?').run(em, id); } catch { return send(res, 400, { error: 'البريد مستخدم' }); } }
+      if (b.name) db.prepare('UPDATE users SET full_name=? WHERE id=?').run(str(b.name, 80), id);
+      if (b.password !== undefined) { if (String(b.password).length < 8) return send(res, 400, { error: 'كلمة المرور 8 أحرف على الأقل' }); db.prepare('UPDATE users SET pass=? WHERE id=?').run(hash(String(b.password)), id); db.prepare('DELETE FROM sessions WHERE user_id=?').run(id); }
+      if (!(await flush())) return send(res, 503, { error: 'تعذر الحفظ الآن' }); return send(res, 200, { ok: true });
     }
     if ((mm = /^offices\/(\d+)$/.exec(a)) && (m === 'PATCH' || m === 'DELETE')) {
       if (!need('offices')) return; const id = +mm[1];
