@@ -295,7 +295,7 @@ async function loadMeta() { meta = await api('/api/meta'); }
 async function route() {
   const h = location.hash || '#/'; scrollTo(0, 0);
   if (!h.startsWith('#/adm-office/') && h !== '#/office') { OP = '/api/heads/office'; ADM = false; }
-  try { if (h.startsWith('#/adm-office/')) { if (!meta.me) return admin(); OP = '/api/admin/office/' + h.split('/')[2]; ADM = true; OT = 'home'; return await officePage(); } if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/ask': askPage, '#/calendar': calendar, '#/request': request, '#/offices': officesPage, '#/office': officePage, '#/about': about, '#/admin': admin, '#/heads': headsLogin }[h] || home; await fn(); }
+  try { if (h.startsWith('#/door/')) return await doorPage(h.slice(7)); if (h.startsWith('#/adm-office/')) { if (!meta.me) return admin(); OP = '/api/admin/office/' + h.split('/')[2]; ADM = true; OT = 'home'; return await officePage(); } if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/ask': askPage, '#/calendar': calendar, '#/request': request, '#/offices': officesPage, '#/office': officePage, '#/about': about, '#/admin': admin, '#/heads': headsLogin }[h] || home; await fn(); }
   catch (e) { shell(`<div class="msg err">${esc(e.message)}</div>`, h); }
 }
 window.addEventListener('hashchange', route);

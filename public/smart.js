@@ -73,13 +73,13 @@ async function officePage() {
   if (!ADM && meta.head.role === 'office_member') return memberPage();
   try { [OW, OTK] = await Promise.all([api(OP + '/work'), api(OP + '/tickets')]); } catch (e) { return shell(`<div class="msg err">${esc(e.message)}</div>`, '#/office'); }
   const ready = OW.reports.filter(r => r.status === 'ready'), s = OW.stats, ts = OW.ticket_stats;
-  const tabs = [['home', 'لوحتي', 'star', 0], ['tasks', 'المهام', 'cal', s.late], ...(OW.mod ? [['mod', OW.mod.tab, 'pin', 0]] : []), ['team', 'الأعضاء والأدوار', 'user', 0], ...(OW.office.key !== 'office_media' ? [['media', 'طلب من الإعلام', 'cam', 0]] : []), ['msgs', OW.office.key === 'office_students' ? 'الشكاوى والاستفسارات' : 'الرسائل', 'chat', OTK.filter(t => t.status === 'new').length], ['reports', 'التقارير', 'news', ready.length]];
+  const tabs = [['home', 'لوحتي', 'star', 0], ['tasks', 'المهام', 'cal', s.late], ...(OW.mod ? [['mod', OW.mod.tab, 'pin', 0]] : []), ['tools', 'أدوات المكتب', 'brush', 0], ['team', 'الأعضاء والأدوار', 'user', 0], ...(OW.office.key !== 'office_media' ? [['media', 'طلب من الإعلام', 'cam', 0]] : []), ['msgs', OW.office.key === 'office_students' ? 'الشكاوى والاستفسارات' : 'الرسائل', 'chat', OTK.filter(t => t.status === 'new').length], ['reports', 'التقارير', 'news', ready.length]];
   shell(`<h1>${esc(OW.office.name)}</h1><p class="sub">${ADM ? 'وضع إدارة الهيئة · <a href="#/admin">رجوع للوحة الإدارة</a>' : `${esc(meta.head.full_name)} · بيانات مكتبك فقط · <a href="#" id="lo2">خروج</a>`}</p>
   ${ready.length && OT !== 'reports' ? `<div class="rbanner">${ico('news', 18)}<div><b>تقريرك ${ready[0].kind === 'monthly' ? 'الشهري' : 'الأسبوعي'} جاهز</b><span>جاهز للإرسال إلى رئيس الهيئة عبر واتساب</span></div><button class="btn sm" data-go="reports" style="flex:0">افتحه</button></div>` : ''}
   <div class="wtabs">${tabs.map(([k, t, i, n]) => `<button data-tab="${k}" class="${OT === k ? 'on' : ''}">${ico(i, 16)}${t}${n ? `<em>${n}</em>` : ''}</button>`).join('')}</div><div id="wp"></div>`, '#/office');
   if ($('#lo2')) $('#lo2').onclick = async e => { e.preventDefault(); await api('/api/heads/logout', { method: 'POST' }); meta.head = null; location.hash = '#/'; route(); };
   document.querySelectorAll('[data-tab],[data-go]').forEach(b => b.onclick = () => { OT = b.dataset.tab || b.dataset.go; officePage(); });
-  ({ home: wHome, tasks: wTasks, mod: wMod, team: wTeam, media: wToMedia, msgs: wMsgs, reports: wReports }[OT] || wHome)();
+  ({ home: wHome, tasks: wTasks, mod: wMod, tools: wTools, team: wTeam, media: wToMedia, msgs: wMsgs, reports: wReports }[OT] || wHome)();
 }
 const goAct = g => { const [k, v] = g.split(':'); if (k === 'tab') { OT = v; return officePage(); } if (k === 'task') { OT = 'tasks'; return officePage().then(() => taskModal(+v)); } if (k === 'ticket') { OT = 'msgs'; return officePage().then(() => { const c = document.querySelector(`[data-id="${v}"]`); c && c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); } };
 function wHome() {
@@ -199,17 +199,17 @@ async function repEditor(r, text) {
 }
 function wTeam() {
   const RL = OW.roles || [], mem = OW.members;
-  const row = m => `<div class="hrow" data-m="${m.id}" style="align-items:center"><b style="flex:1">${esc(m.name)}</b>${RL.length ? `<select class="mrole" style="width:auto">${RL.map(r => `<option ${m.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}${RL.includes(m.role) ? '' : `<option selected>${esc(m.role)}</option>`}</select>` : `<small>${esc(m.role)}</small>`}<small class="meta">${m.open} مهمة مفتوحة</small>${ADM ? (m.login ? `<span class="chip">حساب: ${esc(m.login)}</span><button class="btn sm red mlx" style="flex:0">حذف الحساب</button>` : `<button class="btn sm alt mlk" style="flex:0;white-space:nowrap">＋ حساب دخول</button>`) : (m.login ? '<span class="chip">له حساب دخول</span>' : '')}<a href="#" class="mdx" title="إزالة">×</a></div>`;
+  const row = m => `<div class="hrow" data-m="${m.id}" style="align-items:center"><b style="flex:1">${esc(m.name)}</b>${RL.length ? `<select class="mrole" style="width:auto">${RL.map(r => `<option ${m.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}${RL.includes(m.role) ? '' : `<option selected>${esc(m.role)}</option>`}</select>` : `<small>${esc(m.role)}</small>`}<small class="meta">${m.open} مهمة مفتوحة</small>${(m.login ? `<span class="chip">حساب: ${esc(m.login)}</span><button class="btn sm red mlx" style="flex:0">حذف الحساب</button>` : `<button class="btn sm alt mlk" style="flex:0;white-space:nowrap">＋ حساب دخول</button>`)}<a href="#" class="mdx" title="إزالة">×</a></div>`;
   const groups = RL.length > 1 ? RL.map(r => [r, mem.filter(m => m.role === r)]) : [['أعضاء المكتب', mem]];
   $('#wp').innerHTML = `<div class="card"><b>الهيكل: ${esc(OW.office.name)}</b>${RL.length > 1 ? `<p class="meta">الأدوار: ${RL.map(esc).join(' ‹ ')}</p>` : ''}</div>
   ${groups.map(([g, ms]) => `<h2>${esc(g)} (${ms.length})</h2><div class="card">${ms.map(row).join('') || '<small class="meta">لا أحد بعد</small>'}</div>`).join('')}
   <div class="card"><b>إضافة عضو</b><div class="row"><input id="mn" placeholder="اسم العضو" maxlength="40">${RL.length ? `<select id="mr" style="width:auto">${RL.map(r => `<option>${esc(r)}</option>`).join('')}</select>` : '<input id="mr" placeholder="الدور" maxlength="40">'}<button class="btn sm" id="ma" style="flex:0;white-space:nowrap">إضافة</button></div><div id="tm" class="meta"></div></div>
-  ${ADM ? '<p class="meta">حساب الدخول للعضو يتيح له رؤية مهامه (المسندة له أو لدوره) وتحديث حالتها والتعليق فقط.</p>' : ''}`;
+  <p class="meta">حساب الدخول للعضو يتيح له رؤية مهامه (المسندة له أو لدوره) وتحديث حالتها والتعليق فقط.</p>`;
   $('#ma').onclick = async () => { try { await api(OP + '/members', { method: 'POST', body: { name: $('#mn').value, role: $('#mr').value } }); await officePage(); } catch (e) { flash($('#tm'), e.message); } };
   document.querySelectorAll('.mrole').forEach(sel => sel.onchange = async () => { await api(OP + '/members/' + sel.closest('[data-m]').dataset.m, { method: 'PATCH', body: { role: sel.value } }); officePage(); });
   document.querySelectorAll('.mdx').forEach(a => a.onclick = async e => { e.preventDefault(); if (confirm('إزالة العضو؟ مهامه تصبح بلا مسؤول وحسابه يُحذف.')) { await api(OP + '/members/' + a.closest('[data-m]').dataset.m, { method: 'DELETE' }); officePage(); } });
-  document.querySelectorAll('.mlx').forEach(b => b.onclick = async () => { if (confirm('حذف حساب الدخول؟')) { await api(`/api/admin/office/${OW.office.id}/members/${b.closest('[data-m]').dataset.m}/login`, { method: 'DELETE' }); officePage(); } });
-  document.querySelectorAll('.mlk').forEach(b => b.onclick = () => { const r = b.closest('[data-m]'); const em = prompt('بريد العضو:'); if (!em) return; const pw = prompt('كلمة مرور (8 أحرف على الأقل):'); if (!pw) return; api(`/api/admin/office/${OW.office.id}/members/${r.dataset.m}/login`, { method: 'POST', body: { email: em, password: pw } }).then(() => officePage()).catch(e => alert(e.message)); });
+  document.querySelectorAll('.mlx').forEach(b => b.onclick = async () => { if (confirm('حذف حساب الدخول؟')) { await api(`${OP}/members/${b.closest('[data-m]').dataset.m}/login`, { method: 'DELETE' }); officePage(); } });
+  document.querySelectorAll('.mlk').forEach(b => b.onclick = () => { const r = b.closest('[data-m]'); const em = prompt('بريد العضو:'); if (!em) return; const pw = prompt('كلمة مرور (8 أحرف على الأقل):'); if (!pw) return; api(`${OP}/members/${r.dataset.m}/login`, { method: 'POST', body: { email: em, password: pw } }).then(() => officePage()).catch(e => alert(e.message)); });
 }
 function wToMedia() {
   $('#wp').innerHTML = `<div class="card"><b>طلب من المكتب الإعلامي</b><p class="meta">يصل الطلب كمهمة في المكتب الإعلامي: طلب نشاط أو طلب تغطية.</p><label>نوع الطلب</label><select id="tk"><option value="activity">طلب نشاط</option><option value="coverage">طلب تغطية إعلامية</option></select><label>العنوان</label><input id="tti" maxlength="100" placeholder="مثال: تغطية يوم الكلية المفتوح"><div class="row"><div><label>الموعد</label><input type="date" id="tdt"></div></div><label>تفاصيل</label><textarea id="tde" style="min-height:70px" maxlength="600"></textarea><div class="row" style="margin-top:10px;align-items:center"><button class="btn sm" id="tsd" style="flex:0;white-space:nowrap">إرسال للإعلام</button><span id="tmx" class="meta"></span></div></div>`;
@@ -233,11 +233,42 @@ async function memberPage() {
 const OFFDESC = { office_organization: 'ممثلو الكليات والأدوار التنظيمية، ويكلّفون بالمهام داخل المكاتب ويرفعون تقريراً.', office_students: 'شكاوى الطلبة واستفساراتهم وحلولها. مرتبط مباشرة بمكتب التنظيم.', office_media: 'المحتوى والتصميم والتصوير وتغطية الفعاليات.', office_archive: 'الوثائق والطلبات والسجلات.', office_activities: 'جدولة الأنشطة والفعاليات، ويطلب من الإعلام التغطية.' };
 async function officesPage() {
   const O = await api('/api/offices/public'); const by = Object.fromEntries(O.map(o => [o.key, o]));
-  const card = (k, extra = '') => { const o = by[k]; if (!o) return ''; return `<div class="oc card" data-k="${k}"><div class="oh"><span class="oic">${OI(o.icon)}</span><div><b>${esc(o.name)}</b><small>${esc(OFFDESC[k] || '')}</small></div></div><div class="ostat"><span><b>${o.members}</b> عضو</span><span><b>${o.tasks.open}</b> مهمة مفتوحة</span><span><b>${o.tasks.done}</b> منجزة</span></div><div class="orl">${o.roles.map(r => `<span class="rl">${esc(r.name)} <em>${r.members}</em></span>`).join('')}</div>${extra}</div>`; };
+  const card = (k, extra = '') => { const o = by[k]; if (!o) return ''; return `<div class="oc card" data-k="${k}"><div class="oh"><span class="oic">${OI(o.icon)}</span><div><b>${esc(o.name)}</b><small>${esc(OFFDESC[k] || '')}</small></div></div><div class="ostat"><span><b>${o.members}</b> عضو</span><span><b>${o.tasks.open}</b> مهمة مفتوحة</span><span><b>${o.tasks.done}</b> منجزة</span></div><div class="orl">${o.roles.map(r => `<span class="rl">${esc(r.name)} <em>${r.members}</em></span>`).join('')}</div>${extra}<a class="btn sm alt" href="#/door/${k}" style="margin-top:10px;display:inline-block;text-decoration:none">دخول ${esc(o.name)}</a></div>`; };
   shell(`<h1>مكاتب الهيئة</h1><p class="sub">الهيكل التنظيمي للهيئة الطلابية: لكل مكتب قسمه ومهامه وأعضاؤه.</p>
-  <div class="orgc"><div class="top">الهيئة الطلابية</div><div class="stem"></div>
-  <div class="lvl l1">${card('office_organization')}</div><div class="link">↑ مرتبط مباشرة بمكتب التنظيم</div><div class="lvl l1">${card('office_students')}</div>
-  <div class="stem"></div><div class="lvl l3">${card('office_media', covOK() ? '<a class="btn sm" href="#/request" style="margin-top:10px;text-decoration:none;display:inline-block">طلب تغطية إعلامية</a>' : '')}${card('office_archive')}${card('office_activities')}</div></div>
-  <div class="card"><b>تسلسل مكتب التنظيم</b><div class="chain">${(by.office_organization?.roles || []).map(r => `<span>${esc(r.name)}</span>`).join('<i>‹</i>')}</div></div>
-  <p class="meta">إدارة المكاتب والأعضاء والمهام من لوحة الهيئة. كل عضو يرى مهامه بحسب دوره.</p>`, '#/offices');
+  <div class="ogrid"><div class="pair"><div class="pl">${card('office_organization')}<div class="lk"><i></i><span>مرتبط مباشرة</span><i></i></div>${card('office_students')}</div></div>${card('office_media', covOK() ? '<a class="btn sm" href="#/request" style="margin-top:10px;text-decoration:none;display:inline-block">طلب تغطية إعلامية</a>' : '')}${card('office_archive')}${card('office_activities')}</div>
+  <p class="meta">لكل مكتب عمله ومهامه وتقاريره الخاصة به. لا تظهر بيانات مكتب داخل مكتب آخر.</p>`, '#/offices');
+}
+
+async function doorPage(key) {
+  const O = await api('/api/offices/public'); const o = O.find(x => x.key === key); if (!o) { location.hash = '#/offices'; return; }
+  if (meta.head) { location.hash = '#/office'; return officePage(); }
+  shell(`<h1>دخول ${esc(o.name)}</h1><p class="sub">بوابة خاصة بمسؤول المكتب وأعضائه. تدخل مباشرة إلى مساحة عمل ${esc(o.name)} فقط.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m"></div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/offices');
+  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: { ...Object.fromEntries(new FormData($('#f'))), office: key } }); await loadMeta(); OT = 'home'; location.hash = '#/office'; route(); } catch (er) { flash($('#m'), er.message); } };
+}
+
+let TLD = null, TQ = {};
+async function wTools() {
+  TLD = await api(OP + '/tools'); const root = $('#wp');
+  const sec = t => {
+    if (t.queue) return `<h2>${esc(t.name)} (${TLD.queue.length})</h2><div class="card">${TLD.queue.map(x => `<div class="hrow"><b style="flex:1">${esc(x.title)}</b><span class="chip">${esc(TST[x.status])}</span>${x.due ? `<small class="meta">${x.due}</small>` : ''}</div><small class="meta">${esc((x.description || '').split('\n').pop())}</small>`).join('') || '<small class="meta">لا طلبات واردة</small>'}<p class="meta">تصل من المكاتب الأخرى عبر «طلب من الإعلام» وتظهر أيضاً في المهام.</p></div>`;
+    const q = (TQ[t.k] || '').trim(), cat = TQ[t.k + 'c'] || '';
+    const rows = TLD.items.filter(i => i.kind === t.k && (!q || [i.title, i.a, i.b].join(' ').includes(q)) && (!cat || i.a === cat));
+    return `<h2>${esc(t.name)} (${TLD.items.filter(i => i.kind === t.k).length})</h2><div class="card"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><button class="btn sm" data-add="${t.k}" style="flex:0;white-space:nowrap">＋ إضافة</button>${t.search ? `<input class="tq" data-k="${t.k}" placeholder="بحث..." value="${esc(TQ[t.k] || '')}" style="max-width:200px">` : ''}${t.cats ? `<select class="tc" data-k="${t.k}" style="width:auto"><option value="">كل التصنيفات</option>${t.cats.map(c => `<option ${cat === c ? 'selected' : ''}>${c}</option>`).join('')}</select>` : ''}</div>
+    ${rows.map(i => `<div class="hrow" style="align-items:center;flex-wrap:wrap;margin-top:8px" data-i="${i.id}"><b style="flex:1 1 180px">${esc(i.title)}</b>${i.a ? `<span class="chip">${esc(i.a.slice(0, 40))}</span>` : ''}${i.b ? `<small class="meta">${esc(i.b.slice(0, 50))}</small>` : ''}${i.date ? `<small class="meta">${i.date}</small>` : ''}<select class="ts" style="width:auto">${Object.entries(t.st).map(([k, v]) => `<option value="${k}" ${i.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select><a href="#" class="td" title="حذف">×</a></div>`).join('') || '<p class="meta" style="margin:10px 0 0">لا شيء بعد</p>'}</div>`;
+  };
+  root.innerHTML = (TLD.cfg || []).map(sec).join('') || '<p class="sub">لا أدوات لهذا المكتب.</p>';
+  root.querySelectorAll('[data-add]').forEach(b => b.onclick = () => toolModal(TLD.cfg.find(t => t.k === b.dataset.add)));
+  root.querySelectorAll('.tq').forEach(i => i.onchange = () => { TQ[i.dataset.k] = i.value; wTools(); });
+  root.querySelectorAll('.tc').forEach(i => i.onchange = () => { TQ[i.dataset.k + 'c'] = i.value; wTools(); });
+  root.querySelectorAll('.ts').forEach(s => s.onchange = async () => { await api(OP + '/tools/' + s.closest('[data-i]').dataset.i, { method: 'PATCH', body: { status: s.value } }); });
+  root.querySelectorAll('.td').forEach(a => a.onclick = async e => { e.preventDefault(); if (confirm('حذف السجل؟')) { await api(OP + '/tools/' + a.closest('[data-i]').dataset.i, { method: 'DELETE' }); wTools(); } });
+}
+function toolModal(t) {
+  const el = document.createElement('div'); el.className = 'modal'; el.innerHTML = `<div class="mc"><div class="row" style="align-items:center"><b>إضافة · ${esc(t.name)}</b><button class="x" style="flex:0 0 32px">×</button></div><label>${t.title}</label><input id="a1" maxlength="160">
+  ${t.a ? `<label>${t.a}</label>${t.cats ? `<select id="a2">${t.cats.map(c => `<option>${c}</option>`).join('')}</select>` : t.long ? '<textarea id="a2" style="min-height:60px"></textarea>' : '<input id="a2" maxlength="80">'}` : ''}
+  ${t.b ? `<label>${t.b}</label>${t.long ? '<textarea id="a3" style="min-height:60px"></textarea>' : '<input id="a3" maxlength="120">'}` : ''}
+  ${t.date ? `<label>${t.date}</label><input type="date" id="a4">` : ''}<label>الحالة</label><select id="a5">${Object.entries(t.st).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+  <div class="row" style="margin-top:12px;align-items:center"><button class="btn sm" id="asv" style="flex:0">حفظ</button><span id="amm" class="meta"></span></div></div>`;
+  document.body.appendChild(el); const q = s => el.querySelector(s); q('.x').onclick = () => el.remove();
+  q('#asv').onclick = async () => { try { await api(OP + '/tools', { method: 'POST', body: { kind: t.k, title: q('#a1').value, a: q('#a2') ? q('#a2').value : '', b: q('#a3') ? q('#a3').value : '', date: q('#a4') ? q('#a4').value : '', status: q('#a5').value } }); el.remove(); wTools(); } catch (e) { q('#amm').textContent = e.message; } };
 }
