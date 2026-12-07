@@ -46,7 +46,7 @@ export function makeWork(E) {
   CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, office_id INTEGER, kind TEXT, title TEXT, status TEXT, date TEXT, a TEXT, b TEXT, created_at TEXT, updated_at TEXT);
   CREATE TABLE IF NOT EXISTS task_comments(id INTEGER PRIMARY KEY, task_id INTEGER, office_id INTEGER, author TEXT, body TEXT, created_at TEXT);
   CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, office_id INTEGER, kind TEXT, rkey TEXT, period_start TEXT, period_end TEXT, created_at TEXT, auto INTEGER DEFAULT 0, status TEXT DEFAULT 'ready', shared_at TEXT, summary TEXT, data TEXT, UNIQUE(office_id, rkey));`);
-  for (const [t, c, d] of [['tasks', 'for_role', 'TEXT'], ['offices', 'auto_report', 'INTEGER DEFAULT 1'], ['offices', 'head_phone', 'TEXT']]) { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); } catch {} }
+  for (const [t, c, d] of [['tasks', 'for_role', 'TEXT'], ['offices', 'auto_report', 'INTEGER DEFAULT 1'], ['offices', 'head_phone', 'TEXT'], ['offices', 'report_to', 'TEXT']]) { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); } catch {} }
 
   const taskRows = oid => db.prepare('SELECT t.*, m.name assignee FROM tasks t LEFT JOIN members m ON m.id=t.assignee_id WHERE t.office_id=? ORDER BY t.id DESC').all(oid);
   const isLate = t => t.status !== 'done' && t.due && t.due < today();
@@ -77,7 +77,7 @@ export function makeWork(E) {
     const over = ws.filter(m => m.open >= 4), idle = ws.filter(m => m.open === 0);
     if (over.length && idle.length) A.push({ w: 50, icon: 'user', tone: 'info', text: `${over[0].name} عنده ${over[0].open} مهام مفتوحة و${idle[0].name} بلا مهام`, act: 'أعد التوزيع', go: 'tab:tasks' });
     for (const r of db.prepare("SELECT * FROM reports WHERE office_id=? AND status='ready' ORDER BY created_at DESC LIMIT 2").all(office.id)) A.push({ w: 96, icon: 'info', tone: 'hot', text: `تقريرك ${r.kind === 'monthly' ? 'الشهري' : 'الأسبوعي'} جاهز (${r.period_start} إلى ${r.period_end}) ولم تشاركه بعد`, act: 'شاركه عبر واتساب', go: 'tab:reports' });
-    if (!office.head_phone) A.push({ w: 40, icon: 'user', tone: 'info', text: 'ما أدخلت رقم واتساب رئيس الهيئة لمشاركة التقارير', act: 'أضفه من الإعدادات', go: 'tab:reports' });
+    if (!office.head_phone) A.push({ w: 40, icon: 'user', tone: 'info', text: 'ما أدخلت رقم واتساب مستلم التقارير (' + (office.report_to || 'مسؤول مكتب الأرشيف') + ')', act: 'أضفه من الإعدادات', go: 'tab:reports' });
     return A.sort((a, b) => b.w - a.w).slice(0, 6);
   }
 
@@ -103,7 +103,7 @@ export function makeWork(E) {
     const f = x => x == null ? '-' : x;
     const mk = t => ({ t: t.title, a: t.assignee || 'غير محدد', s: ST[t.status] + (isLate(t) ? ' · متأخرة' : ''), d: t.due || '-', p: t.progress + '%' });
     return { mode: st.mode, d: {
-      title: (kind === 'monthly' ? 'التقرير الشهري – ' : kind === 'weekly' ? 'التقرير الأسبوعي – ' : 'تقرير المكتب – ') + office.name, period: `الفترة: ${start} إلى ${end}`, demo: process.env.DEMO !== '0', footer: 'الهيئة الطلابية · تقرير مكتب موجّه لرئيس الهيئة', by: office.name, date: day(new Date()), heading: 'ملخص ذكي للأداء',
+      title: (kind === 'monthly' ? 'التقرير الشهري – ' : kind === 'weekly' ? 'التقرير الأسبوعي – ' : 'تقرير المكتب – ') + office.name, period: `الفترة: ${start} إلى ${end}`, demo: process.env.DEMO !== '0', footer: 'الهيئة الطلابية · تقرير مكتب موجّه إلى ' + (office.report_to || 'مسؤول مكتب الأرشيف') + '', by: office.name, date: day(new Date()), heading: 'ملخص ذكي للأداء',
       kpis: [{ v: facts.done, l: 'مهام منجزة' }, { v: facts.open, l: 'مهام مفتوحة' }, { v: facts.overdue, l: 'مهام متأخرة' }, { v: facts.tickets_handled, l: 'رسائل عولجت' }, { v: avg == null ? '-' : avg < 24 ? Math.max(1, Math.round(avg)) : Math.round(avg / 24), l: avg == null ? 'متوسط الرد' : avg < 24 ? 'متوسط الرد (ساعة)' : 'متوسط الرد (يوم)' }],
       summary: st.text, themes: facts.top,
       sections: [...modSec,
@@ -149,7 +149,7 @@ export function makeWork(E) {
     if (sub === '/work' && m === 'GET') {
       const rows = taskRows(oid), tks = tickRows(oid), ws = workload(oid, rows);
       const reps = db.prepare('SELECT id,kind,period_start,period_end,created_at,auto,status,shared_at,summary FROM reports WHERE office_id=? ORDER BY created_at DESC LIMIT 30').all(oid);
-      return send(res, 200, { office: { id: oid, key: mine.key, name: mine.name, auto_report: mine.auto_report !== 0, head_phone: mine.head_phone || '' }, members: ws.map(w => ({ ...w, login: (db.prepare('SELECT email FROM users WHERE member_id=?').get(w.id) || {}).email || null })), roles: RL, tasks: rows, stats: tstat(rows), ticket_stats: stat(tks), trend: doneTrend(rows), actions: nextActions(mine, rows, tks, ws), reports: reps, today: today(), mod: cfgOf(mine) && { ...cfgOf(mine), words: undefined }, items: itemRows(oid) });
+      return send(res, 200, { office: { id: oid, key: mine.key, name: mine.name, auto_report: mine.auto_report !== 0, head_phone: mine.head_phone || '', report_to: mine.report_to || 'مسؤول مكتب الأرشيف' }, members: ws.map(w => ({ ...w, login: (db.prepare('SELECT email FROM users WHERE member_id=?').get(w.id) || {}).email || null })), roles: RL, tasks: rows, stats: tstat(rows), ticket_stats: stat(tks), trend: doneTrend(rows), actions: nextActions(mine, rows, tks, ws), reports: reps, today: today(), mod: cfgOf(mine) && { ...cfgOf(mine), words: undefined }, items: itemRows(oid) });
     }
     if (sub === '/members' && m === 'POST') { const b = await json(req); const name = str(b && b.name, 40); if (name.length < 2) return send(res, 400, { error: 'اكتب الاسم' }); if (db.prepare('SELECT COUNT(*) c FROM members WHERE office_id=? AND active=1').get(oid).c >= 30) return send(res, 400, { error: 'الحد 30 عضواً' }); const role = str(b.role, 40) || (RL ? RL[0] : 'عضو'); if (RL && !RL.includes(role)) return send(res, 400, { error: 'دور غير معتمد في هذا المكتب' }); const r = db.prepare('INSERT INTO members(office_id,name,role) VALUES(?,?,?)').run(oid, name, role); snapshot(); return send(res, 200, { id: +r.lastInsertRowid }); }
     if (hu.role === 'office_head' && (m2 = /^\/members\/(\d+)\/login$/.exec(sub))) {
@@ -203,7 +203,7 @@ export function makeWork(E) {
       if (m === 'PATCH') { const b = await json(req); if (!b) return send(res, 400, {}); const n = { ...it }; if (b.title !== undefined) n.title = str(b.title, 160) || it.title; if (MC.statuses[b.status]) n.status = b.status; if (MC.kinds[b.kind]) n.kind = b.kind; if (b.date !== undefined) n.date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : null; if (b.a !== undefined) n.a = str(b.a, MC.long ? 600 : 80) || null; if (b.b !== undefined) n.b = str(b.b, 60) || null;
         db.prepare('UPDATE items SET kind=?,title=?,status=?,date=?,a=?,b=?,updated_at=? WHERE id=?').run(n.kind, n.title, n.status, n.date, n.a, n.b, now(), it.id); snapshot(); return send(res, 200, { ok: true }); }
     }
-    if (sub === '/settings' && m === 'POST') { const b = await json(req); if (!b) return send(res, 400, {}); const ph = String(b.head_phone || '').replace(/[^\d]/g, ''); if (b.head_phone !== undefined && ph && (ph.length < 9 || ph.length > 15)) return send(res, 400, { error: 'اكتب الرقم مع رمز الدولة، مثال 9639XXXXXXXX' }); if (b.head_phone !== undefined) db.prepare('UPDATE offices SET head_phone=? WHERE id=?').run(ph || null, oid); if (b.auto_report !== undefined) db.prepare('UPDATE offices SET auto_report=? WHERE id=?').run(b.auto_report ? 1 : 0, oid); snapshot(); return send(res, 200, { ok: true }); }
+    if (sub === '/settings' && m === 'POST') { const b = await json(req); if (!b) return send(res, 400, {}); const ph = String(b.head_phone || '').replace(/[^\d]/g, ''); if (b.head_phone !== undefined && ph && (ph.length < 9 || ph.length > 15)) return send(res, 400, { error: 'اكتب الرقم مع رمز الدولة، مثال 9639XXXXXXXX' }); if (b.head_phone !== undefined) db.prepare('UPDATE offices SET head_phone=? WHERE id=?').run(ph || null, oid); if (b.report_to !== undefined) db.prepare('UPDATE offices SET report_to=? WHERE id=?').run(str(b.report_to, 40) || null, oid); if (b.auto_report !== undefined) db.prepare('UPDATE offices SET auto_report=? WHERE id=?').run(b.auto_report ? 1 : 0, oid); snapshot(); return send(res, 200, { ok: true }); }
     if ((m2 = /^\/reports\/(\d+)\/shared$/.exec(sub)) && m === 'POST') { db.prepare("UPDATE reports SET status='shared', shared_at=? WHERE id=? AND office_id=?").run(now(), +m2[1], oid); snapshot(); return send(res, 200, { ok: true }); }
     const TLs = TL[mine.key] || [];
     if (sub === '/tools' && m === 'GET') return send(res, 200, { cfg: TLs, items: db.prepare("SELECT * FROM items WHERE office_id=? AND kind LIKE 't\\_%' ESCAPE '\\' ORDER BY id DESC").all(oid), queue: mine.key === 'office_media' ? taskRows(oid).filter(t => /^(طلب نشاط|طلب تغطية)/.test(t.title)) : [] });
