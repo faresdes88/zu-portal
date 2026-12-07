@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import qrcode from 'qrcode-generator';
 import { analyze, draftReply, cluster, narrative, tokens, DEFAULT_KW } from './smart.mjs';
 import { buildReport } from './report.mjs';
-import { makeWork, MOD } from './work.mjs';
+import { makeWork, MOD, ROLES as ORL } from './work.mjs';
 import { anonymize, retrieve, screen, studentChat, officeAssist, draftWithModel, reportText, workSummary, aiOn, cfg, quota } from './ai.mjs';
 
 const PORT = +process.env.PORT || 3000;
@@ -50,6 +50,7 @@ for (const c of ['submitted_by INTEGER', 'office TEXT']) { try { db.exec('ALTER 
 db.exec('CREATE TABLE IF NOT EXISTS offices(id INTEGER PRIMARY KEY, key TEXT, name TEXT, icon TEXT, keywords TEXT, active INTEGER DEFAULT 1, created_at TEXT)');
 for (const c of ['office_id INTEGER', 'priority TEXT', 'summary TEXT', 'kw TEXT', 'sentiment TEXT']) { try { db.exec('ALTER TABLE tickets ADD COLUMN ' + c); } catch {} }
 try { db.exec('ALTER TABLE users ADD COLUMN office_id INTEGER'); } catch {}
+try { db.exec('ALTER TABLE users ADD COLUMN member_id INTEGER'); } catch {}
 const FACULTIES = ['عام','كلية الحقوق','كلية الإرشاد النفسي','كلية الهندسة المعلوماتية','كلية الاقتصاد','معهد التصميم الجرافيكي','معهد التغذية العلاجية'];
 const CATS = { inquiry: 'استفسار', suggestion: 'اقتراح', complaint: 'شكوى', technical: 'مشكلة تقنية' };
 const TSTAT = ['new','in_review','forwarded','resolved','published_faq'];
@@ -228,6 +229,7 @@ async function api(req, res, url) {
     const mine = db.prepare('SELECT o.* FROM offices o WHERE o.id=(SELECT office_id FROM users WHERE id=?)').get(hu.id);
     if (!mine) return send(res, 403, { error: 'حسابك غير مرتبط بمكتب' });
     const sub = p.slice('/api/heads/office'.length);
+    if (hu.role === 'office_member' && !/^\/(work|tasks)(\/|$)/.test(sub)) return send(res, 403, { error: 'غير مسموح لحساب العضو' });
     if (sub === '' || sub === '/') { const rows = db.prepare('SELECT * FROM tickets WHERE office_id=?').all(mine.id); return send(res, 200, { office: { id: mine.id, name: mine.name, icon: mine.icon }, stats: stat(rows) }); }
     if (sub === '/tickets' && m === 'GET') return send(res, 200, db.prepare('SELECT id,ticket_number,category,faculty,message,status,official_reply,created_at,updated_at,priority,summary FROM tickets WHERE office_id=? ORDER BY created_at DESC').all(mine.id));
     let m2;
@@ -236,7 +238,7 @@ async function api(req, res, url) {
       const b = await json(req); if (!b) return send(res, 400, {}); const st = ['in_review', 'forwarded', 'resolved'].includes(b.status) ? b.status : t.status; const rp = b.official_reply !== undefined ? str(b.official_reply, 3000) : t.official_reply;
       db.prepare('UPDATE tickets SET status=?,official_reply=?,updated_at=? WHERE id=?').run(st, rp, now(), t.id); await flush(); return send(res, 200, { ok: true });
     }
-    if (/^\/(work|members|tasks|items|settings|reports)(\/|$)/.test(sub)) { if (m !== 'GET' && limited(String(hu.id), 'wk', 200, 3600000)) return send(res, 429, { error: 'عمليات كثيرة، حاول بعد قليل' }); if (sub === '/reports' && m === 'POST' && limited(String(hu.id), 'wr', 10, 3600000)) return send(res, 429, { error: 'حد توليد التقارير' }); return work.head(sub, m, req, res, url, mine, hu); }
+    if (/^\/(work|members|tasks|items|settings|reports|to-media)(\/|$)/.test(sub)) { if (m !== 'GET' && limited(String(hu.id), 'wk', 200, 3600000)) return send(res, 429, { error: 'عمليات كثيرة، حاول بعد قليل' }); if (sub === '/reports' && m === 'POST' && limited(String(hu.id), 'wr', 10, 3600000)) return send(res, 429, { error: 'حد توليد التقارير' }); return work.head(sub, m, req, res, url, mine, hu); }
     if (sub === '/assistant' && m === 'POST') {
       if (limited(String(hu.id), 'oa', 30, 3600000)) return send(res, 429, { error: 'وصلت للحد الساعي للمساعد' });
       const b = await json(req); const q = str(b && b.q, 400); if (q.length < 2) return send(res, 400, {});
@@ -323,6 +325,11 @@ async function api(req, res, url) {
     notify(`طلب تغطية جديد ${tr}`);
     return send(res, 200, { tracking: tr });
   }
+  if (p === '/api/offices/public' && m === 'GET') {
+    const offs = db.prepare('SELECT id,key,name,icon FROM offices WHERE active=1 ORDER BY id').all();
+    return send(res, 200, offs.map(o => { const rl = ORL[o.key] || []; const mem = db.prepare('SELECT role FROM members WHERE office_id=? AND active=1').all(o.id); const tk = db.prepare('SELECT status,for_role FROM tasks WHERE office_id=?').all(o.id); const cnt = t => ({ open: t.filter(x => x.status !== 'done').length, done: t.filter(x => x.status === 'done').length });
+      return { id: o.id, key: o.key, name: o.name, icon: o.icon, members: mem.length, tasks: cnt(tk), roles: rl.map(r => ({ name: r, members: mem.filter(x => x.role === r).length, tasks: cnt(tk.filter(x => x.for_role === r)) })) }; }));
+  }
   if (p === '/api/coverage') {
     if (!needCov()) return;
     const rows = db.prepare("SELECT r.event_name,r.organizer_name,r.event_date,r.location,r.coverage_types,r.approval_status,r.created_at,u.full_name an FROM media_requests r LEFT JOIN users u ON u.id=r.assigned_member ORDER BY r.event_date DESC").all();
@@ -336,9 +343,25 @@ async function api(req, res, url) {
   // ---------- admin ----------
   if (p.startsWith('/api/admin/')) {
     const a = p.slice(11);
+    let mo;
+    if ((mo = /^office\/(\d+)(\/.*)?$/.exec(a))) {
+      if (!need('offices')) return; const off = db.prepare('SELECT * FROM offices WHERE id=?').get(+mo[1]); if (!off) return send(res, 404, {}); const sub = mo[2] || '/';
+      if (sub === '/tickets' && m === 'GET') return send(res, 200, db.prepare('SELECT id,ticket_number,category,faculty,message,status,official_reply,created_at,updated_at,priority,summary FROM tickets WHERE office_id=? ORDER BY created_at DESC').all(off.id));
+      let ml;
+      if ((ml = /^\/members\/(\d+)\/login$/.exec(sub))) {
+        const mem = db.prepare('SELECT * FROM members WHERE id=? AND office_id=? AND active=1').get(+ml[1], off.id); if (!mem) return send(res, 404, { error: 'العضو غير موجود' });
+        if (m === 'DELETE') { const lu = db.prepare('SELECT id FROM users WHERE member_id=?').get(mem.id); if (lu) { db.prepare('DELETE FROM sessions WHERE user_id=?').run(lu.id); db.prepare('DELETE FROM users WHERE id=?').run(lu.id); } if (!(await flush())) return send(res, 503, { error: 'تعذر الحفظ الآن' }); return send(res, 200, { ok: true }); }
+        if (m === 'POST') { const b = await json(req); const em = b && str(b.email, 100).toLowerCase(); if (!em || !/^\S+@\S+$/.test(em) || String(b.password || '').length < 8) return send(res, 400, { error: 'بريد صحيح وكلمة مرور 8 أحرف على الأقل' });
+          if (db.prepare('SELECT 1 FROM users WHERE member_id=?').get(mem.id)) return send(res, 400, { error: 'للعضو حساب بالفعل' });
+          try { db.prepare('INSERT INTO users(full_name,email,role,pass,created_at,office_id,member_id) VALUES(?,?,?,?,?,?,?)').run(mem.name, em, 'office_member', hash(String(b.password)), now(), off.id, mem.id); } catch { return send(res, 400, { error: 'البريد مستخدم' }); }
+          if (!(await flush())) return send(res, 503, { error: 'تعذر الحفظ الآن' }); return send(res, 200, { ok: true }); }
+      }
+      if (/^\/(work|members|tasks|items|settings|reports|to-media)(\/|$)/.test(sub)) return work.head(sub, m, req, res, url, off, { id: u.id, full_name: u.full_name, role: 'admin' });
+      return send(res, 404, {});
+    }
     if (a === 'tickets' && m === 'GET') { if (!need('tickets')) return; const rows = db.prepare('SELECT * FROM tickets ORDER BY created_at DESC').all(); const cl = cluster(rows); const on = Object.fromEntries(db.prepare('SELECT id,name FROM offices').all().map(o => [o.id, o.name]));
       return send(res, 200, rows.map(t => ({ ...t, office_name: on[t.office_id] || null, cluster: cl[t.id] || null, draft: draftReply(t, on[t.office_id] || 'مكتب قضايا الطلبة') }))); }
-    if (a === 'offices' && m === 'GET') { if (!can(u, 'offices') && !can(u, 'tickets')) return send(res, 403, {}); const heads = db.prepare("SELECT id,full_name,email,office_id FROM users WHERE office_id IS NOT NULL").all(); return send(res, 200, db.prepare('SELECT * FROM offices ORDER BY id').all().map(o => ({ ...o, heads: heads.filter(h => h.office_id === o.id), tickets: db.prepare('SELECT COUNT(*) c FROM tickets WHERE office_id=?').get(o.id).c }))); }
+    if (a === 'offices' && m === 'GET') { if (!can(u, 'offices') && !can(u, 'tickets')) return send(res, 403, {}); const heads = db.prepare("SELECT id,full_name,email,office_id FROM users WHERE office_id IS NOT NULL AND role!='office_member'").all(); return send(res, 200, db.prepare('SELECT * FROM offices ORDER BY id').all().map(o => ({ ...o, heads: heads.filter(h => h.office_id === o.id), tickets: db.prepare('SELECT COUNT(*) c FROM tickets WHERE office_id=?').get(o.id).c }))); }
     if (a === 'offices' && m === 'POST') {
       if (!need('offices')) return; const b = await json(req); const name = b && str(b.name, 60); if (!name || name.length < 3) return send(res, 400, { error: 'اكتب اسم المكتب' });
       const kws = norm2(b.keywords || ''); const r = db.prepare('INSERT INTO offices(key,name,icon,keywords,created_at) VALUES(?,?,?,?,?)').run('custom_' + crypto.randomBytes(3).toString('hex'), name, str(b.icon, 8) || 'star', kws, now()); const oid = Number(r.lastInsertRowid);

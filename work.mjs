@@ -10,10 +10,16 @@ const hrsAr = h => h == null ? '-' : h < 24 ? Math.max(1, Math.round(h)) + ' س�
 // Per-office module: what each office manages besides tasks and student messages.
 export const MOD = {
   office_media: { tab: 'المحتوى', duty: 'المسؤول المباشر عن الإعلام: خطة المحتوى والتغطيات والنشر', kinds: { post: 'منشور', reel: 'ريلز', poster: 'بوستر', news: 'خبر' }, statuses: { idea: 'فكرة', production: 'قيد الإنتاج', review: 'مراجعة', published: 'منشور' }, a: 'المنصة', dateLabel: 'موعد النشر', done: 'published', words: /محتوى|منشور|ريلز|بوستر|خبر|نشر|إعلام|اعلام/ },
-  office_organization: { tab: 'الممثلون', duty: 'المسؤول المباشر عن ممثلي الكليات وممثلي الدفعات والمشرفين على الدفعات', kinds: { college_rep: 'ممثل كلية', batch_rep: 'ممثل دفعة', batch_sup: 'مشرف دفعة' }, statuses: { active: 'فعال', inactive: 'غير فعال' }, a: 'الكلية', b: 'الدفعة', roster: true, done: 'inactive', words: /ممثل|مشرف|دفعة|دفعات|كلية|كليات|تنظيم/ },
+  office_organization: { tab: 'ممثلو الكليات', duty: 'المسؤول المباشر عن ممثلي الكليات: متابعتهم وتكليفهم بالمهام داخل المكاتب', kinds: { college_rep: 'ممثل كلية' }, statuses: { active: 'فعال', inactive: 'غير فعال' }, a: 'الكلية', b: 'الدفعة', roster: true, done: 'inactive', words: /ممثل|مشرف|دفعة|دفعات|كلية|كليات|تنظيم/ },
   office_archive: { tab: 'الأرشيف', duty: 'المسؤول المباشر عن الأرشيف: الوثائق والطلبات والسجلات', kinds: { document: 'وثيقة', request: 'طلب', record: 'سجل' }, statuses: { received: 'مستلم', processing: 'قيد المعالجة', delivered: 'مسلَّم' }, a: 'المرجع', dateLabel: 'الموعد', done: 'delivered', words: /أرشيف|ارشيف|وثيق|وثائق|طلب|سجل|شهادة/ },
-  office_activities: { tab: 'الفعاليات', duty: 'المسؤول المباشر عن الأنشطة والفعاليات', kinds: { event: 'فعالية', workshop: 'ورشة', trip: 'رحلة' }, statuses: { planned: 'مخطط', confirmed: 'مؤكد', done: 'منفذ', cancelled: 'ملغى' }, a: 'المكان', b: 'الحضور المتوقع', dateLabel: 'التاريخ', done: 'done', words: /فعالي|نشاط|أنشطة|انشطة|ورشة|ورش|رحلة|حفل/ },
+  office_activities: { tab: 'جدولة الأنشطة', duty: 'المسؤول المباشر عن الأنشطة والفعاليات', kinds: { event: 'فعالية', workshop: 'ورشة', trip: 'رحلة' }, statuses: { planned: 'مخطط', confirmed: 'مؤكد', done: 'منفذ', cancelled: 'ملغى' }, a: 'المكان', b: 'الحضور المتوقع', dateLabel: 'التاريخ', done: 'done', words: /فعالي|نشاط|أنشطة|انشطة|ورشة|ورش|رحلة|حفل/ },
   office_students: { tab: 'الحلول', duty: 'المسؤول المباشر عن قضايا الطلبة ومشاكلهم وحلولها', kinds: { solution: 'حل جاهز', procedure: 'إجراء معتمد' }, statuses: { active: 'معتمد', draft: 'مسودة' }, a: 'الحل المعتمد', long: true, done: 'active', words: /حل|حلول|مشكلة|مشاكل|إجراء|اجراء|قضية|قضايا/ }
+};
+
+export const ROLES = {
+  office_organization: ['المسؤول', 'ممثل الكلية', 'ممثل الدفعة', 'سنة أولى', 'سنة ثانية'],
+  office_media: ['مصور', 'مصمم', 'كاتب محتوى'],
+  office_students: ['عضو'], office_archive: ['عضو'], office_activities: ['عضو']
 };
 
 export function makeWork(E) {
@@ -24,7 +30,7 @@ export function makeWork(E) {
   CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, office_id INTEGER, kind TEXT, title TEXT, status TEXT, date TEXT, a TEXT, b TEXT, created_at TEXT, updated_at TEXT);
   CREATE TABLE IF NOT EXISTS task_comments(id INTEGER PRIMARY KEY, task_id INTEGER, office_id INTEGER, author TEXT, body TEXT, created_at TEXT);
   CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, office_id INTEGER, kind TEXT, rkey TEXT, period_start TEXT, period_end TEXT, created_at TEXT, auto INTEGER DEFAULT 0, status TEXT DEFAULT 'ready', shared_at TEXT, summary TEXT, data TEXT, UNIQUE(office_id, rkey));`);
-  for (const [t, c, d] of [['offices', 'auto_report', 'INTEGER DEFAULT 1'], ['offices', 'head_phone', 'TEXT']]) { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); } catch {} }
+  for (const [t, c, d] of [['tasks', 'for_role', 'TEXT'], ['offices', 'auto_report', 'INTEGER DEFAULT 1'], ['offices', 'head_phone', 'TEXT']]) { try { db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} ${d}`); } catch {} }
 
   const taskRows = oid => db.prepare('SELECT t.*, m.name assignee FROM tasks t LEFT JOIN members m ON m.id=t.assignee_id WHERE t.office_id=? ORDER BY t.id DESC').all(oid);
   const isLate = t => t.status !== 'done' && t.due && t.due < today();
@@ -108,20 +114,36 @@ export function makeWork(E) {
   // ---------------- office head API ----------------
   async function head(sub, m, req, res, url, mine, hu) {
     let m2; const oid = mine.id;
+    const RL = ROLES[mine.key] || null;
+    if (hu.role === 'office_member') {
+      const me = db.prepare('SELECT m.* FROM members m JOIN users u ON u.member_id=m.id WHERE u.id=? AND m.office_id=? AND m.active=1').get(hu.id, oid);
+      if (!me) return send(res, 403, { error: 'حسابك غير مرتبط بعضو فعّال' });
+      const vis = t => t.assignee_id === me.id || (t.for_role && t.for_role === me.role);
+      if (sub === '/work' && m === 'GET') { const rows = taskRows(oid).filter(vis); return send(res, 200, { member: { id: me.id, name: me.name, role: me.role }, office: { id: oid, key: mine.key, name: mine.name }, members: [], tasks: rows, stats: tstat(rows), today: today(), roles: RL, mine: true }); }
+      let mm2;
+      if ((mm2 = /^\/tasks\/(\d+)(\/comments)?$/.exec(sub))) {
+        const t = db.prepare('SELECT * FROM tasks WHERE id=? AND office_id=?').get(+mm2[1], oid); if (!t || !vis(t)) return send(res, 404, { error: 'غير موجودة' });
+        if (mm2[2] && m === 'GET') return send(res, 200, db.prepare('SELECT id,author,body,created_at FROM task_comments WHERE task_id=? AND office_id=? ORDER BY id').all(t.id, oid));
+        if (mm2[2] && m === 'POST') { const b = await json(req); const body = str(b && b.body, 500); if (!body) return send(res, 400, {}); db.prepare('INSERT INTO task_comments(task_id,office_id,author,body,created_at) VALUES(?,?,?,?,?)').run(t.id, oid, hu.full_name, body, now()); snapshot(); return send(res, 200, { ok: true }); }
+        if (!mm2[2] && m === 'PATCH') { const b = await json(req); if (!b) return send(res, 400, {}); let st = ST[b.status] ? b.status : t.status, pg = b.progress !== undefined ? Math.max(0, Math.min(100, Math.round(+b.progress) || 0)) : t.progress; if (st === 'done') pg = 100; else if (st === 'todo' && t.status === 'done') pg = 0; db.prepare('UPDATE tasks SET status=?,progress=?,done_at=? WHERE id=?').run(st, pg, st === 'done' ? (t.done_at || now()) : null, t.id); snapshot(); return send(res, 200, { ok: true }); }
+      }
+      return send(res, 403, { error: 'غير مسموح لحساب العضو' });
+    }
     const mem = id => id ? db.prepare('SELECT id FROM members WHERE id=? AND office_id=? AND active=1').get(+id, oid)?.id || null : null;
     if (sub === '/work' && m === 'GET') {
       const rows = taskRows(oid), tks = tickRows(oid), ws = workload(oid, rows);
       const reps = db.prepare('SELECT id,kind,period_start,period_end,created_at,auto,status,shared_at,summary FROM reports WHERE office_id=? ORDER BY created_at DESC LIMIT 30').all(oid);
-      return send(res, 200, { office: { id: oid, key: mine.key, name: mine.name, auto_report: mine.auto_report !== 0, head_phone: mine.head_phone || '' }, members: ws, tasks: rows, stats: tstat(rows), ticket_stats: stat(tks), trend: doneTrend(rows), actions: nextActions(mine, rows, tks, ws), reports: reps, today: today(), mod: cfgOf(mine) && { ...cfgOf(mine), words: undefined }, items: itemRows(oid) });
+      return send(res, 200, { office: { id: oid, key: mine.key, name: mine.name, auto_report: mine.auto_report !== 0, head_phone: mine.head_phone || '' }, members: ws.map(w => ({ ...w, login: (db.prepare('SELECT email FROM users WHERE member_id=?').get(w.id) || {}).email || null })), roles: RL, tasks: rows, stats: tstat(rows), ticket_stats: stat(tks), trend: doneTrend(rows), actions: nextActions(mine, rows, tks, ws), reports: reps, today: today(), mod: cfgOf(mine) && { ...cfgOf(mine), words: undefined }, items: itemRows(oid) });
     }
-    if (sub === '/members' && m === 'POST') { const b = await json(req); const name = str(b && b.name, 40); if (name.length < 2) return send(res, 400, { error: 'اكتب الاسم' }); if (db.prepare('SELECT COUNT(*) c FROM members WHERE office_id=? AND active=1').get(oid).c >= 30) return send(res, 400, { error: 'الحد 30 عضواً' }); const r = db.prepare('INSERT INTO members(office_id,name,role) VALUES(?,?,?)').run(oid, name, str(b.role, 40) || 'عضو'); snapshot(); return send(res, 200, { id: +r.lastInsertRowid }); }
-    if ((m2 = /^\/members\/(\d+)$/.exec(sub)) && m === 'DELETE') { db.prepare('UPDATE members SET active=0 WHERE id=? AND office_id=?').run(+m2[1], oid); db.prepare('UPDATE tasks SET assignee_id=NULL WHERE assignee_id=? AND office_id=?').run(+m2[1], oid); snapshot(); return send(res, 200, { ok: true }); }
+    if (sub === '/members' && m === 'POST') { const b = await json(req); const name = str(b && b.name, 40); if (name.length < 2) return send(res, 400, { error: 'اكتب الاسم' }); if (db.prepare('SELECT COUNT(*) c FROM members WHERE office_id=? AND active=1').get(oid).c >= 30) return send(res, 400, { error: 'الحد 30 عضواً' }); const role = str(b.role, 40) || (RL ? RL[0] : 'عضو'); if (RL && !RL.includes(role)) return send(res, 400, { error: 'دور غير معتمد في هذا المكتب' }); const r = db.prepare('INSERT INTO members(office_id,name,role) VALUES(?,?,?)').run(oid, name, role); snapshot(); return send(res, 200, { id: +r.lastInsertRowid }); }
+    if ((m2 = /^\/members\/(\d+)$/.exec(sub)) && m === 'PATCH') { const b = await json(req); const role = str(b && b.role, 40); if (!role || (RL && !RL.includes(role))) return send(res, 400, { error: 'دور غير معتمد' }); db.prepare('UPDATE members SET role=? WHERE id=? AND office_id=?').run(role, +m2[1], oid); snapshot(); return send(res, 200, { ok: true }); }
+    if ((m2 = /^\/members\/(\d+)$/.exec(sub)) && m === 'DELETE') { db.prepare('UPDATE members SET active=0 WHERE id=? AND office_id=?').run(+m2[1], oid); { const lu = db.prepare('SELECT id FROM users WHERE member_id=? AND office_id=?').get(+m2[1], oid); if (lu) { db.prepare('DELETE FROM sessions WHERE user_id=?').run(lu.id); db.prepare('DELETE FROM users WHERE id=?').run(lu.id); } } db.prepare('UPDATE tasks SET assignee_id=NULL WHERE assignee_id=? AND office_id=?').run(+m2[1], oid); snapshot(); return send(res, 200, { ok: true }); }
     if (sub === '/tasks' && m === 'POST') {
       const b = await json(req); const title = str(b && b.title, 120); if (title.length < 3) return send(res, 400, { error: 'اكتب عنوان المهمة' });
       const due = /^\d{4}-\d{2}-\d{2}$/.test(b.due || '') ? b.due : null; const pr = PR[b.priority] ? b.priority : 'medium'; const rec = REC[b.recurrence] ? b.recurrence : 'none';
       if (rec !== 'none' && !due) return send(res, 400, { error: 'المهمة المتكررة تحتاج موعداً' });
       if (db.prepare('SELECT COUNT(*) c FROM tasks WHERE office_id=?').get(oid).c >= 500) return send(res, 400, { error: 'وصلت للحد الأقصى للمهام' });
-      const r = db.prepare('INSERT INTO tasks(office_id,title,description,assignee_id,priority,status,due,progress,recurrence,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(oid, title, str(b.description, 600), mem(b.assignee_id), pr, 'todo', due, 0, rec, hu.full_name, now()); snapshot(); return send(res, 200, { id: +r.lastInsertRowid });
+      const r = db.prepare('INSERT INTO tasks(office_id,title,description,assignee_id,priority,status,due,progress,recurrence,created_by,created_at,for_role) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(oid, title, str(b.description, 600), mem(b.assignee_id), pr, 'todo', due, 0, rec, hu.full_name, now(), RL && RL.includes(b.for_role) ? b.for_role : null); snapshot(); return send(res, 200, { id: +r.lastInsertRowid });
     }
     if ((m2 = /^\/tasks\/(\d+)$/.exec(sub))) {
       const t = db.prepare('SELECT * FROM tasks WHERE id=? AND office_id=?').get(+m2[1], oid); if (!t) return send(res, 404, { error: 'غير موجودة' });
@@ -129,11 +151,11 @@ export function makeWork(E) {
       if (m === 'PATCH') {
         const b = await json(req); if (!b) return send(res, 400, {});
         const n = { ...t }; if (b.title !== undefined) n.title = str(b.title, 120) || t.title; if (b.description !== undefined) n.description = str(b.description, 600);
-        if (b.assignee_id !== undefined) n.assignee_id = mem(b.assignee_id); if (PR[b.priority]) n.priority = b.priority; if (REC[b.recurrence]) n.recurrence = b.recurrence;
+        if (b.assignee_id !== undefined) n.assignee_id = mem(b.assignee_id); if (b.for_role !== undefined) n.for_role = RL && RL.includes(b.for_role) ? b.for_role : null; if (PR[b.priority]) n.priority = b.priority; if (REC[b.recurrence]) n.recurrence = b.recurrence;
         if (b.due !== undefined) n.due = /^\d{4}-\d{2}-\d{2}$/.test(b.due) ? b.due : null;
         if (ST[b.status]) n.status = b.status; if (b.progress !== undefined) n.progress = Math.max(0, Math.min(100, Math.round(+b.progress) || 0));
         if (n.status === 'done') { n.progress = 100; n.done_at = t.done_at || now(); } else { n.done_at = null; if (n.status === 'todo' && b.status && t.status === 'done') n.progress = 0; }
-        db.prepare('UPDATE tasks SET title=?,description=?,assignee_id=?,priority=?,status=?,due=?,progress=?,recurrence=?,done_at=? WHERE id=?').run(n.title, n.description, n.assignee_id, n.priority, n.status, n.due, n.progress, n.recurrence, n.done_at, t.id);
+        db.prepare('UPDATE tasks SET title=?,description=?,assignee_id=?,priority=?,status=?,due=?,progress=?,recurrence=?,done_at=?,for_role=? WHERE id=?').run(n.title, n.description, n.assignee_id, n.priority, n.status, n.due, n.progress, n.recurrence, n.done_at, n.for_role || null, t.id);
         let spawned = null;
         if (t.status !== 'done' && n.status === 'done' && n.recurrence !== 'none' && n.due) { const nd = n.recurrence === 'weekly' ? addDays(n.due, 7) : addMonth(n.due); const r = db.prepare('INSERT INTO tasks(office_id,title,description,assignee_id,priority,status,due,progress,recurrence,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(oid, n.title, n.description, n.assignee_id, n.priority, 'todo', nd, 0, n.recurrence, 'تلقائي (متكررة)', now()); spawned = { id: +r.lastInsertRowid, due: nd }; }
         snapshot(); return send(res, 200, { ok: true, spawned });
@@ -159,6 +181,18 @@ export function makeWork(E) {
     }
     if (sub === '/settings' && m === 'POST') { const b = await json(req); if (!b) return send(res, 400, {}); const ph = String(b.head_phone || '').replace(/[^\d]/g, ''); if (b.head_phone !== undefined && ph && (ph.length < 9 || ph.length > 15)) return send(res, 400, { error: 'اكتب الرقم مع رمز الدولة، مثال 9639XXXXXXXX' }); if (b.head_phone !== undefined) db.prepare('UPDATE offices SET head_phone=? WHERE id=?').run(ph || null, oid); if (b.auto_report !== undefined) db.prepare('UPDATE offices SET auto_report=? WHERE id=?').run(b.auto_report ? 1 : 0, oid); snapshot(); return send(res, 200, { ok: true }); }
     if ((m2 = /^\/reports\/(\d+)\/shared$/.exec(sub)) && m === 'POST') { db.prepare("UPDATE reports SET status='shared', shared_at=? WHERE id=? AND office_id=?").run(now(), +m2[1], oid); snapshot(); return send(res, 200, { ok: true }); }
+    if (sub === '/to-media' && m === 'POST') {
+      const b = await json(req); const kind = b && b.kind === 'coverage' ? 'طلب تغطية إعلامية' : 'طلب نشاط'; const title = str(b && b.title, 100); if (title.length < 3) return send(res, 400, { error: 'اكتب عنوان الطلب' });
+      const media = db.prepare("SELECT id FROM offices WHERE key='office_media'").get(); if (!media) return send(res, 404, { error: 'المكتب الإعلامي غير موجود' });
+      const due = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : null;
+      db.prepare('INSERT INTO tasks(office_id,title,description,priority,status,due,progress,recurrence,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(media.id, kind + ': ' + title, str(b.details, 600) + '\nمن: ' + mine.name, 'medium', 'todo', due, 0, 'none', mine.name + ' · ' + hu.full_name, now()); snapshot(); return send(res, 200, { ok: true });
+    }
+    if ((m2 = /^\/reports\/(\d+)\/text$/.exec(sub)) && m === 'GET') { const r = db.prepare('SELECT data FROM reports WHERE id=? AND office_id=?').get(+m2[1], oid); if (!r) return send(res, 404, {}); return send(res, 200, { summary: JSON.parse(r.data).summary || '' }); }
+    if ((m2 = /^\/reports\/(\d+)$/.exec(sub)) && m === 'PATCH') {
+      const r = db.prepare('SELECT * FROM reports WHERE id=? AND office_id=?').get(+m2[1], oid); if (!r) return send(res, 404, { error: 'غير موجود' });
+      const b = await json(req); const sm = String(b && b.summary || '').replace(/\r/g, '').trim().slice(0, 3000); if (sm.length < 5) return send(res, 400, { error: 'نص التقرير قصير' });
+      const d = JSON.parse(r.data); d.summary = sm; db.prepare('UPDATE reports SET summary=?,data=? WHERE id=?').run(sm.replace(/\n+/g, ' ').slice(0, 400), JSON.stringify(d), r.id); snapshot(); return send(res, 200, { ok: true });
+    }
     if (sub === '/reports' && m === 'POST') {
       const b = await json(req); const days = [7, 30, 90].includes(+b?.days) ? +b.days : 7; const end = today(), start = addDays(end, -days + 1);
       const id = await createReport(mine, 'manual', start, end, 'X-' + Date.now(), false); return send(res, 200, { id });
@@ -171,7 +205,12 @@ export function makeWork(E) {
     return send(res, 404, {});
   }
 
+  function fixRoles() {
+    db.prepare("DELETE FROM items WHERE kind IN ('batch_rep','batch_sup')").run();
+    for (const o of db.prepare('SELECT * FROM offices').all()) { const RL = ROLES[o.key]; if (!RL) continue; db.prepare('SELECT * FROM members WHERE office_id=? ORDER BY id').all(o.id).forEach((m, i) => { if (!RL.includes(m.role)) db.prepare('UPDATE members SET role=? WHERE id=?').run(RL[RL.length > 3 ? (i % RL.length) : (i % RL.length)], m.id); }); }
+  }
   function seed() {
+    fixRoles();
     if (db.prepare('SELECT COUNT(*) c FROM tasks').get().c) return;
     const offs = db.prepare('SELECT * FROM offices WHERE active=1 ORDER BY id').all(); const names = [['ليث', 'منسق'], ['رند', 'مصممة'], ['سيف', 'مصور'], ['دانة', 'محررة'], ['حازم', 'متطوع']];
     const T = [['تصوير فعالية الترحيب بالطلاب الجدد', 'high', 'done', -9, -8, 'none'], ['تصميم بوستر ورشة الدعم النفسي', 'medium', 'done', -4, -5, 'none'], ['تغطية مسابقة البرمجة', 'high', 'doing', -2, 60, 'none'], ['منشور أسبوعي: أبرز ما أنجزته الهيئة', 'medium', 'todo', 1, 0, 'weekly'], ['مونتاج فيديو تعريفي عن الهيئة', 'low', 'todo', -3, 0, 'none'], ['تحديث صفحات التواصل بجدول الامتحانات', 'medium', 'done', -6, -6, 'none'], ['اجتماع تنسيق الفريق', 'low', 'todo', 4, 0, 'weekly'], ['جمع آراء الطلاب حول الواي فاي', 'high', 'doing', -1, 30, 'none']];
@@ -184,7 +223,7 @@ export function makeWork(E) {
       office_activities: [['event', 'يوم الكلية المفتوح', 'planned', 5, 'قاعة 204', '120'], ['workshop', 'ورشة الدعم النفسي', 'confirmed', 9, 'مبنى الإرشاد', '40'], ['trip', 'رحلة تصوير شهرية', 'planned', 20, 'ريف المدينة', '25'], ['event', 'مسابقة البرمجة', 'done', -4, 'مخبر الحاسوب', '60']],
       office_students: [['solution', 'تأخر الدكتور عن المحاضرة', 'active', null, 'تُرفع الملاحظة لعميد الكلية خلال أسبوع مع تحديد المادة والموعد، ويُبلَّغ الطالب بالنتيجة.'], ['solution', 'خطأ في علامة الامتحان', 'active', null, 'يقدَّم تظلم رسمي لشؤون الطلبة خلال المدة المحددة، وتساعد الهيئة بصياغته وتتابعه.'], ['procedure', 'مشكلة في موقع التسجيل', 'draft', null, 'تُحوَّل لمركز الحاسوب مع لقطة شاشة وتوقيت المشكلة.']] };
     offs.forEach(o => (IT[o.key] || []).forEach(x => db.prepare('INSERT INTO items(office_id,kind,title,status,date,a,b,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(o.id, x[0], x[1], x[2], x[3] == null ? null : addDays(today(), x[3]), x[4] || null, x[5] || null, new Date(Date.now() - (3 + x[0].length % 4) * 864e5).toISOString(), new Date(Date.now() - (3 + x[0].length % 4) * 864e5).toISOString())));
-    db.prepare("UPDATE offices SET head_phone='963900000000'").run();
+    db.prepare("UPDATE offices SET head_phone='963900000000'").run(); fixRoles();
     snapshot();
   }
   return { head, tick, seed };
