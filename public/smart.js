@@ -232,21 +232,11 @@ async function memberPage() {
 
 const OFFDESC = { office_organization: 'ممثلو الكليات والأدوار التنظيمية، ويكلّفون بالمهام داخل المكاتب ويرفعون تقريراً.', office_students: 'شكاوى الطلبة واستفساراتهم وحلولها. مرتبط مباشرة بمكتب التنظيم.', office_media: 'المحتوى والتصميم والتصوير وتغطية الفعاليات.', office_archive: 'الوثائق والطلبات والسجلات.', office_activities: 'جدولة الأنشطة والفعاليات، ويطلب من الإعلام التغطية.' };
 async function officesPage() {
-  const O = await api('/api/offices/public'); const by = Object.fromEntries(O.map(o => [o.key, o]));
-  const card = (k, extra = '') => { const o = by[k]; if (!o) return ''; return `<div class="oc card" data-k="${k}"><div class="oh"><span class="oic">${OI(o.icon)}</span><div><b>${esc(o.name)}</b><small>${esc(OFFDESC[k] || '')}</small></div></div><div class="ostat"><span><b>${o.members}</b> عضو</span><span><b>${o.tasks.open}</b> مهمة مفتوحة</span><span><b>${o.tasks.done}</b> منجزة</span></div><div class="orl">${o.roles.map(r => `<span class="rl">${esc(r.name)} <em>${r.members}</em></span>`).join('')}</div>${extra}<a class="btn sm alt" href="#/door/${k}" style="margin-top:10px;display:inline-block;text-decoration:none">دخول ${esc(o.name)}</a></div>`; };
-  shell(`<h1>مكاتب الهيئة</h1><p class="sub">الهيكل التنظيمي للهيئة الطلابية: لكل مكتب قسمه ومهامه وأعضاؤه.</p>
-  <div class="ogrid"><div class="pair"><div class="pl">${card('office_organization')}<div class="lk"><i></i><span>مرتبط مباشرة</span><i></i></div>${card('office_students')}</div></div>${card('office_media', covOK() ? '<a class="btn sm" href="#/request" style="margin-top:10px;text-decoration:none;display:inline-block">طلب تغطية إعلامية</a>' : '')}${card('office_archive')}${card('office_activities')}</div>
-  <p class="meta">لكل مكتب عمله ومهامه وتقاريره الخاصة به. لا تظهر بيانات مكتب داخل مكتب آخر.</p>`, '#/offices');
+  if (meta.head) { OT = 'home'; location.hash = '#/office'; return officePage(); }
+  shell(`<h1>دخول مكاتب الهيئة</h1><p class="sub">بوابة واحدة لرؤساء المكاتب وأعضائها. أدخل بريدك وكلمة المرور وستنتقل مباشرة إلى مكتبك.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m"></div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/offices');
+  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); OT = 'home'; location.hash = '#/office'; route(); } catch (er) { flash($('#m'), er.message); } };
 }
-
-async function doorPage(key) {
-  const O = await api('/api/offices/public'); const o = O.find(x => x.key === key); if (!o) { location.hash = '#/offices'; return; }
-  if (meta.head && meta.head.office_key === key) { OT = 'home'; location.hash = '#/office'; return officePage(); }
-  const other = meta.head ? `<div class="msg err" style="margin-bottom:12px">أنت مسجّل الآن بحساب مكتب آخر (${esc(meta.head.full_name)}). سجّل الدخول بحساب ${esc(o.name)} للمتابعة، أو <a href="#" id="lo3">اخرج من الحساب الحالي</a>.</div>` : '';
-  shell(`<h1>دخول ${esc(o.name)}</h1>${other}<p class="sub">بوابة خاصة بمسؤول المكتب وأعضائه. تدخل مباشرة إلى مساحة عمل ${esc(o.name)} فقط.</p><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m"></div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/offices');
-  if ($('#lo3')) $('#lo3').onclick = async e => { e.preventDefault(); await api('/api/heads/logout', { method: 'POST' }); meta.head = null; doorPage(key); };
-  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/heads/login', { method: 'POST', body: { ...Object.fromEntries(new FormData($('#f'))), office: key } }); await loadMeta(); OT = 'home'; location.hash = '#/office'; route(); } catch (er) { flash($('#m'), er.message); } };
-}
+async function doorPage() { location.hash = '#/offices'; }
 
 let TLD = null, TQ = {};
 async function wTools() {

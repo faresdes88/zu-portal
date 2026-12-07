@@ -326,11 +326,7 @@ async function api(req, res, url) {
     notify(`طلب تغطية جديد ${tr}`);
     return send(res, 200, { tracking: tr });
   }
-  if (p === '/api/offices/public' && m === 'GET') {
-    const offs = db.prepare('SELECT id,key,name,icon FROM offices WHERE active=1 ORDER BY id').all();
-    return send(res, 200, offs.map(o => { const rl = ORL[o.key] || []; const mem = db.prepare('SELECT role FROM members WHERE office_id=? AND active=1').all(o.id); const tk = db.prepare('SELECT status,for_role FROM tasks WHERE office_id=?').all(o.id); const cnt = t => ({ open: t.filter(x => x.status !== 'done').length, done: t.filter(x => x.status === 'done').length });
-      return { id: o.id, key: o.key, name: o.name, icon: o.icon, members: mem.length, tasks: cnt(tk), roles: rl.map(r => ({ name: r, members: mem.filter(x => x.role === r).length, tasks: cnt(tk.filter(x => x.for_role === r)) })) }; }));
-  }
+  if (p === '/api/offices/public') return send(res, 404, { error: 'غير متاح' });
   if (p === '/api/coverage') {
     if (!needCov()) return;
     const rows = db.prepare("SELECT r.event_name,r.organizer_name,r.event_date,r.location,r.coverage_types,r.approval_status,r.created_at,u.full_name an FROM media_requests r LEFT JOIN users u ON u.id=r.assigned_member ORDER BY r.event_date DESC").all();
