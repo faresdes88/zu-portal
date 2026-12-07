@@ -55,14 +55,20 @@ export function buildReport(d, cb) {
   const H2 = t => { y += 6; if (y > H - 120) newPage(); doc.rect(R - 4, y + 3, 4, 16).fill(O); T(t, { size: 13, b: true, color: G, right: R - 12, gap: 2 }); };
   H2(d.heading || 'ملخص ذكي'); T(d.summary, { size: 10.5, color: TX, gap: 4 });
   if (d.themes && d.themes.length) { H2('أكثر المواضيع تكراراً'); T(d.themes.join('  ·  '), { size: 10.5, gap: 4 }); }
-  if (d.rows.length) {
-    H2('تفاصيل الرسائل (بدون أي بيانات تعريفية)');
-    const cols = [{ k: 'n', w: 108 }, { k: 'c', w: 54 }, { k: 'p', w: 44 }, { k: 's', w: 62 }, { k: 'm', w: W - 80 - 108 - 54 - 44 - 62 }];
-    const hdr = { n: 'الرقم', c: 'النوع', p: 'الأولوية', s: 'الحالة', m: 'الملخص' };
-    const row = (r, head) => { let x = R; const cells = cols.map(c => ({ c, lines: wrap(r[c.k], 8.5, c.w - 8, head).slice(0, 3) })); const hh = Math.max(...cells.map(x2 => x2.lines.length)) * lineH(8.5) + 4;
+  const table = (cols, hdr, rows) => {
+    const row = (r2, head) => { let x = R; const cells = cols.map(c => ({ c, lines: wrap(String(r2[c.k] ?? ''), 8.5, c.w - 8, head).slice(0, 3) })); const hh = Math.max(...cells.map(x2 => x2.lines.length)) * lineH(8.5) + 4;
       if (y + hh > H - 60) { newPage(); } if (head) doc.rect(L, y, W - 80, hh).fill(G); else doc.rect(L, y + hh - 0.5, W - 80, 0.5).fill('#DDDDDD');
       for (const cl of cells) { let yy = y + 2; for (const ln of cl.lines) { drawLine(ln, 8.5, x - 4, head ? '#FFFFFF' : TX, head)(yy); yy += lineH(8.5); } x -= cl.c.w; } y += hh; };
-    row(hdr, true); d.rows.forEach(r => row(r, false));
+    row(hdr, true); rows.forEach(r2 => row(r2, false));
+  };
+  for (const sec of d.sections || []) {
+    H2(sec.h);
+    if (sec.bars) { const mx = Math.max(1, ...sec.bars.map(b => Math.max(b.v, b.v2 || 0))); for (const b of sec.bars) { if (y > H - 80) newPage(); T(b.l, { size: 9.5, maxW: 90, right: R }); y -= lineH(9.5); const bw = 250; doc.rect(R - 100 - b.v / mx * bw, y + 6, Math.max(2, b.v / mx * bw), 7).fill(G); if (b.v2 != null) doc.rect(R - 100 - b.v2 / mx * bw, y + 14, Math.max(2, b.v2 / mx * bw), 5).fill(O); drawLine([String(b.v) + (b.v2 != null ? ' / ' + b.v2 : '')], 8.5, R - 108 - Math.max(b.v, b.v2 || 0) / mx * bw, GR)(y + 2); y += lineH(9.5) + 4; } y += 4; }
+    if (sec.table) { const c0 = sec.table.cols; table(c0, Object.fromEntries(c0.map(c => [c.k, c.l])), sec.table.rows); y += 6; }
+  }
+  if (d.rows && d.rows.length) {
+    H2('تفاصيل الرسائل (بدون أي بيانات تعريفية)');
+    table([{ k: 'n', w: 108 }, { k: 'c', w: 54 }, { k: 'p', w: 44 }, { k: 's', w: 62 }, { k: 'm', w: W - 80 - 108 - 54 - 44 - 62 }], { n: 'الرقم', c: 'النوع', p: 'الأولوية', s: 'الحالة', m: 'الملخص' }, d.rows);
   }
   y += 16; if (y > H - 130) newPage();
   T('إعداد: ' + d.by + '   ·   تاريخ الإصدار: ' + d.date, { size: 9, color: GR, gap: 2 });

@@ -6,7 +6,8 @@ import { DatabaseSync } from 'node:sqlite';
 import qrcode from 'qrcode-generator';
 import { analyze, draftReply, cluster, narrative, tokens, DEFAULT_KW } from './smart.mjs';
 import { buildReport } from './report.mjs';
-import { anonymize, screen, studentChat, officeAssist, draftWithModel, reportText, aiOn, cfg, quota } from './ai.mjs';
+import { makeWork, MOD } from './work.mjs';
+import { anonymize, retrieve, screen, studentChat, officeAssist, draftWithModel, reportText, workSummary, aiOn, cfg, quota } from './ai.mjs';
 
 const PORT = +process.env.PORT || 3000;
 const DATA = process.env.DATA_DIR || path.resolve('data');
@@ -167,6 +168,9 @@ const kbDocs = () => [...STATIC_KB,
   ...db.prepare("SELECT ticket_number,public_question,message,official_reply FROM tickets WHERE is_public=1 AND official_reply IS NOT NULL").all().map(r => ({ id: r.ticket_number, title: r.public_question || r.message, text: r.official_reply })),
   ...db.prepare("SELECT id,title,description,location,start_time FROM events WHERE status!='cancelled' AND end_time>=?").all(now()).map(e => ({ id: 'ev' + e.id, title: 'فعالية: ' + e.title, text: `${e.title}. ${e.description || ''} المكان: ${e.location || 'يُعلن لاحقاً'}. الموعد: ${String(e.start_time).slice(0, 16).replace('T', ' ')}.` }))];
 const staffNames = () => db.prepare('SELECT full_name FROM users').all().flatMap(u => String(u.full_name || '').split(/\s+/)).filter(w => w.length > 2 && !/^(ال|رئيس|مدير|مكتب|هيئة|admin)/i.test(w));
+// ---------- office workspace (tasks, periodic reports) ----------
+let work;
+const initWork = () => { work = makeWork({ faculties: FACULTIES, db, now, send, json, str, snapshot, buildReport, stat, topKw, textFor: (o, facts, local) => workSummary(o, facts, local, staffNames()) }); if (process.env.STAGING_SEED) work.seed(); work.tick().catch(e => console.log('tick', e.message)); setInterval(() => work.tick().catch(() => {}), 30 * 60 * 1000); };
 // ---------- helpers ----------
 const rate = new Map();
 const limited = (ip, key, max, winMs) => { const k = key + ip, t = Date.now(); const a = (rate.get(k) || []).filter(x => t - x < winMs); a.push(t); rate.set(k, a); return a.length > max; };
@@ -230,17 +234,20 @@ async function api(req, res, url) {
       const b = await json(req); if (!b) return send(res, 400, {}); const st = ['in_review', 'forwarded', 'resolved'].includes(b.status) ? b.status : t.status; const rp = b.official_reply !== undefined ? str(b.official_reply, 3000) : t.official_reply;
       db.prepare('UPDATE tickets SET status=?,official_reply=?,updated_at=? WHERE id=?').run(st, rp, now(), t.id); await flush(); return send(res, 200, { ok: true });
     }
+    if (/^\/(work|members|tasks|items|settings|reports)(\/|$)/.test(sub)) { if (m !== 'GET' && limited(String(hu.id), 'wk', 200, 3600000)) return send(res, 429, { error: 'عمليات كثيرة، حاول بعد قليل' }); if (sub === '/reports' && m === 'POST' && limited(String(hu.id), 'wr', 10, 3600000)) return send(res, 429, { error: 'حد توليد التقارير' }); return work.head(sub, m, req, res, url, mine, hu); }
     if (sub === '/assistant' && m === 'POST') {
       if (limited(String(hu.id), 'oa', 30, 3600000)) return send(res, 429, { error: 'وصلت للحد الساعي للمساعد' });
       const b = await json(req); const q = str(b && b.q, 400); if (q.length < 2) return send(res, 400, {});
       const sc = screen(q, { scope: 'office' }); if (sc) return send(res, 200, { answer: sc.answer, refs: {}, mode: 'safe' });
       const rows = db.prepare('SELECT * FROM tickets WHERE office_id=? ORDER BY created_at DESC').all(mine.id);
-      return send(res, 200, await officeAssist(q, { office: mine, rows, S: stat(rows), topKw, cluster, narrative, extraNames: staffNames() }));
+      const tasks = db.prepare('SELECT t.title,t.status,t.due,t.priority,m.name assignee FROM tasks t LEFT JOIN members m ON m.id=t.assignee_id WHERE t.office_id=?').all(mine.id), items = db.prepare('SELECT * FROM items WHERE office_id=?').all(mine.id);
+      return send(res, 200, await officeAssist(q, { office: mine, rows, S: stat(rows), topKw, cluster, narrative, extraNames: [...staffNames(), ...db.prepare('SELECT name FROM members').all().map(x => x.name)], tasks, items, mod: MOD[mine.key] || null, faculties: FACULTIES }));
     }
     if ((m2 = /^\/tickets\/(\d+)\/draft$/.exec(sub)) && m === 'POST') {
       if (limited(String(hu.id), 'od', 40, 3600000)) return send(res, 429, { error: 'وصلت للحد الساعي' });
       const t = db.prepare('SELECT * FROM tickets WHERE id=? AND office_id=?').get(+m2[1], mine.id); if (!t) return send(res, 404, { error: 'غير موجودة' });
-      return send(res, 200, await draftWithModel(t, mine.name, draftReply(t, mine.name), staffNames()));
+      let base = draftReply(t, mine.name); if (mine.key === 'office_students') { const sols = db.prepare("SELECT title,a FROM items WHERE office_id=? AND status='active' AND a IS NOT NULL").all(mine.id).map(x => ({ id: x.title, title: x.title, text: x.a })); const hit = retrieve(sols, t.message, 1)[0]; if (hit) base = base.replace('\nرقم متابعتك', `\nالإجراء المعتمد: ${hit.d.text}\nرقم متابعتك`); }
+      return send(res, 200, await draftWithModel(t, mine.name, base, staffNames()));
     }
     if (sub === '/report-ai' && m === 'GET') {
       if (limited(String(hu.id), 'orp', 10, 3600000)) return send(res, 429, { error: 'محاولات كثيرة' });
@@ -409,6 +416,7 @@ async function api(req, res, url) {
   return send(res, 404, { error: 'غير موجود' });
 }
 
+initWork();
 http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
