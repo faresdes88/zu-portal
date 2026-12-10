@@ -6,59 +6,59 @@
 <link rel="icon" type="image/png" href="/icon-192.png">
 <link rel="stylesheet" href="/fonts/fonts.css?v=2">
 <style>
-:root{--ink:#0b0b0b;--ink2:#131313;--g:#0f7a3a;--g2:#0b6430;--o:#f37041;--tx:#f2f2f2;--mu:#a0a0a0;--bd:#262626;--bg:#0b0b0b}
+:root{--g:#0f7a3a;--g2:#0b6430;--gsoft:#e7f3ec;--tx:#1c1e21;--ink:#050505;--mu:#65676b;--bd:#e4e6eb;--bd2:#ced0d4;--bg:#f0f2f5;--card:#fff;--sh:0 1px 2px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.04)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--tx);font-family:"Cairo",system-ui,sans-serif;line-height:1.7;font-size:16px}
-a{color:#8fd6a8}
-.top{background:var(--ink);color:#fff;border-bottom:2px solid var(--o);padding:12px 16px;display:flex;align-items:center;gap:11px;position:sticky;top:0;z-index:5}
-.top img{width:44px;height:44px;border-radius:11px;background:#fff;object-fit:contain;padding:3px}
-.top b{display:block;font-size:16px;line-height:1.2}
-.top small{display:block;font-size:11.5px;color:#a9a9a9;letter-spacing:.2px}
-main{max-width:640px;margin:0 auto;padding:16px 16px 60px}
-h1{font-size:24px;line-height:1.35;margin:14px 0 4px;color:#fff;font-weight:800}
-h1:after{content:"";display:block;width:46px;height:3px;background:var(--o);border-radius:3px;margin-top:9px}
-.sub{color:var(--mu);font-size:14px;margin:6px 0 16px}
-.card{background:var(--ink2);border:1px solid var(--bd);border-radius:18px;padding:16px;margin-bottom:14px}
-.card h2{font-size:17px;margin:0 0 4px;color:#fff;display:flex;align-items:center;gap:7px}
-.card h2 svg{color:var(--o)}
-.hint{color:var(--mu);font-size:13.5px;margin:0 0 12px}
-label.fl{display:block;font-size:13.5px;font-weight:700;margin:0 0 6px;color:#d6d6d6}
-input[type=text]{width:100%;padding:12px 14px;border:1.5px solid #2c2c2c;border-radius:13px;font:inherit;background:#0f0f0f;color:#fff}
-input[type=text]::placeholder{color:#6f6f6f}
-input[type=text]:focus{outline:none;border-color:var(--g)}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:"Cairo",system-ui,sans-serif;line-height:1.75;font-size:16px;-webkit-font-smoothing:antialiased}
+a{color:var(--g2)}
+.top{background:var(--card);color:var(--ink);border-bottom:1px solid var(--bd);padding:9px 14px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+.top img{width:38px;height:38px;border-radius:50%;background:#fff;object-fit:contain;padding:2px;border:1px solid var(--bd)}
+.top b{display:block;font-size:15px;line-height:1.2;font-weight:800}
+.top small{display:block;font-size:11.5px;color:var(--mu)}
+main{max-width:620px;margin:0 auto;padding:14px 12px 50px}
+h1{font-size:22px;line-height:1.35;margin:8px 0 2px;color:var(--ink);font-weight:800}
+h1:after{display:none;content:none}
+.sub{color:var(--mu);font-size:13.5px;margin:4px 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:var(--sh)}
+.card h2{font-size:16px;margin:0 0 4px;color:var(--ink);display:flex;align-items:center;gap:7px;font-weight:700}
+.card h2 svg{color:var(--g)}
+.hint{color:var(--mu);font-size:13px;margin:0 0 12px}
+label.fl{display:block;font-size:13px;font-weight:700;margin:0 0 6px;color:var(--mu)}
+input[type=text]{width:100%;padding:12px 13px;border:1px solid var(--bd2);border-radius:8px;font:inherit;background:var(--card);color:var(--tx)}
+input[type=text]::placeholder{color:#8a8d91}
+input[type=text]:focus{outline:none;border-color:var(--g);box-shadow:0 0 0 2px var(--gsoft)}
 .pick{display:flex;gap:9px;margin-top:12px}
-.btn{border:0;border-radius:13px;padding:13px 16px;font:inherit;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn{border:0;border-radius:8px;padding:12px 16px;font:inherit;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:14.5px}
 .btn.g{background:var(--g);color:#fff;flex:1}
-.btn.o{background:var(--o);color:#141414;flex:1}
-.btn.gh{background:#1b1b1b;color:#fff;border:1.5px solid #343434;flex:1}
-.btn:disabled{opacity:1;cursor:default}.btn.g:disabled{background:#1b1b1b;color:#8f8f8f;border:1.5px solid #2e2e2e}.btn.gh:disabled{color:#6f6f6f}
-.sel{margin-top:10px;font-size:13px;color:#cfcfcf;display:none}
+.btn.o{background:var(--g);color:#fff;flex:1}
+.btn.gh{background:#f0f2f5;color:var(--tx);border:1px solid var(--bd);flex:1}
+.btn:disabled{cursor:default;opacity:.5}
+.sel{margin-top:10px;font-size:13px;color:var(--mu);display:none}
 .sel.on{display:block}
-.sel b{color:#fff}
+.sel b{color:var(--ink)}
 .thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:12px}
-.thumb{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#1a1a1a}
+.thumb{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#f0f2f5}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
-.thumb i{position:absolute;top:3px;inset-inline-end:3px;background:rgba(0,0,0,.75);color:#fff;width:20px;height:20px;border-radius:50%;font-style:normal;font-size:13px;display:grid;place-items:center;cursor:pointer}
-.consent{display:flex;gap:9px;align-items:flex-start;margin:14px 0 6px;background:#101010;border:1px solid #2a2a2a;border-radius:13px;padding:11px 12px}
+.thumb i{position:absolute;top:3px;inset-inline-end:3px;background:rgba(0,0,0,.65);color:#fff;width:20px;height:20px;border-radius:50%;font-style:normal;font-size:13px;display:grid;place-items:center;cursor:pointer}
+.consent{display:flex;gap:9px;align-items:flex-start;margin:14px 0 6px;background:#f0f2f5;border:1px solid var(--bd);border-radius:10px;padding:11px 12px}
 .consent input{margin-top:4px;width:19px;height:19px;accent-color:var(--g);flex:none}
-.consent span{font-size:13px;line-height:1.65;color:#cfcfcf}
-.msg{margin-top:11px;font-size:14px;border-radius:12px;padding:10px 12px;display:none}
+.consent span{font-size:12.5px;line-height:1.7;color:var(--mu)}
+.msg{margin-top:11px;font-size:13.5px;border-radius:8px;padding:10px 12px;display:none}
 .msg.on{display:block}
-.msg.err{background:#2a1210;color:#ffb3a5;border:1px solid #5a2a22}
-.msg.ok{background:#0d2417;color:#9fe0b5;border:1px solid #1f4d31}
-.msg.work{background:#241a0c;color:#ffc98a;border:1px solid #4d3a1c}
+.msg.err{background:#fdecea;color:#8f2c1e}
+.msg.ok{background:var(--gsoft);color:var(--g2)}
+.msg.work{background:#fdf6e3;color:#8a5a00}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
-.grid a,.grid .vcell{display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#000}
+.grid a,.grid .vcell{display:block;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#e4e6eb}
 .grid .vcell video{width:100%;height:100%;object-fit:cover;display:block}
 .grid img{width:100%;height:100%;object-fit:cover;display:block}
-.empty{color:var(--mu);font-size:14px;text-align:center;padding:22px 10px;border:1px dashed #333;border-radius:14px;margin-top:10px}
-.lb{position:fixed;inset:0;background:rgba(0,0,0,.96);display:none;place-items:center;z-index:50;padding:10px}
+.empty{color:var(--mu);font-size:13.5px;text-align:center;padding:22px 10px;border:1px dashed var(--bd2);border-radius:12px;margin-top:10px}
+.lb{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;place-items:center;z-index:50;padding:10px}
 .lb.on{display:grid}
-.lb img{max-width:100%;max-height:88vh;border-radius:10px}
+.lb img{max-width:100%;max-height:88vh;border-radius:8px}
 .lb b{position:absolute;top:14px;inset-inline-end:16px;color:#fff;font-size:26px;cursor:pointer;line-height:1}
-.lb p{position:absolute;bottom:16px;color:#aaa;font-size:13px}
-footer{text-align:center;color:#7d7d7d;font-size:12.5px;margin-top:26px}
-</style><link rel="stylesheet" href="/tokens.css?v=8"></head>
+.lb p{position:absolute;bottom:16px;color:#bbb;font-size:13px}
+footer{text-align:center;color:var(--mu);font-size:12px;margin-top:24px}
+</style></head>
 <body>
 <div class="top"><img id="lg" src="/logo.png" alt=""><div><b>الهيئة الطلابية</b><small>جامعة الزيتونة الدولية</small></div></div>
 <main>
@@ -81,7 +81,7 @@ footer{text-align:center;color:#7d7d7d;font-size:12.5px;margin-top:26px}
     <div class="msg" id="msg"></div>
   </div>
 
-  <h2 style="font-size:19px;color:#fff;margin:26px 0 2px;font-weight:800">معرض الفعالية</h2>
+  <h2 style="font-size:17px;color:#050505;margin:24px 0 2px;font-weight:800">معرض الفعالية</h2>
   <p class="hint" id="gcount"></p>
   <div class="grid" id="grid"></div>
   <div class="empty" id="gempty" style="display:none">لسا ما في صور منشورة. كون أول واحد يشارك.</div>
@@ -89,5 +89,5 @@ footer{text-align:center;color:#7d7d7d;font-size:12.5px;margin-top:26px}
   <footer>الهيئة الطلابية – جامعة الزيتونة الدولية</footer>
 </main>
 <div class="lb" id="lb"><b>×</b><img id="lbimg" alt=""><p>اضغط بأي مكان للإغلاق</p></div>
-<script src="/event.js?v=8"></script>
+<script src="/event.js?v=9"></script>
 </body></html>
