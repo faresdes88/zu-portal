@@ -287,3 +287,12 @@ html,body{overflow-x:hidden;max-width:100%}
 @media(min-width:761px){header.top .bar,body>.top .bar{max-width:1080px!important}}
 nav.dt{flex-wrap:nowrap!important}
 .strip{scrollbar-width:none}
+
+/* desktop nav: fit all items on one line without overflowing */
+@media(min-width:761px){
+  header.top .bar,body>.top .bar{max-width:1200px!important;padding:8px 14px!important}
+  nav.dt a{font-size:12.5px!important;padding:7px 9px!important;gap:5px!important}
+  nav.dt a svg{width:17px;height:17px}
+  .logo b{font-size:14.5px!important}
+  .logo small{font-size:11px!important}
+}
