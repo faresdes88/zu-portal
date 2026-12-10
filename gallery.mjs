@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 
 const BUCKET = process.env.GAL_BUCKET || 'zu-event-photos';
 const MAX_BYTES = 8 * 1024 * 1024;
+const MIMES = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm', 'video/x-m4v'];
 const MAX_VIDEO = 45 * 1024 * 1024;
 const MAX_VIDEOS = 20;
 const MAX_PER_GALLERY = 400;
@@ -77,14 +78,19 @@ export function makeGallery(X) {
     if (local) return true;
     if (bucketState === true) return true;
     try {
+      const bbody = JSON.stringify({ id: BUCKET, name: BUCKET, public: true, file_size_limit: MAX_VIDEO, allowed_mime_types: MIMES });
       const r = await fetch(SB + '/storage/v1/bucket', {
         method: 'POST', headers: { ...sh, 'content-type': 'application/json' },
-        body: JSON.stringify({ id: BUCKET, name: BUCKET, public: true, file_size_limit: MAX_BYTES, allowed_mime_types: ['image/jpeg', 'image/png', 'image/webp'] }),
-        signal: AbortSignal.timeout(10000)
+        body: bbody, signal: AbortSignal.timeout(10000)
       });
       const t = (await r.text() || '').slice(0, 200);
-      if (r.ok || /already exists|Duplicate/i.test(t)) { bucketState = true; return true; }
-      bucketState = 'bucket ' + r.status + ' ' + t; console.log('[gallery] ' + bucketState); return bucketState;
+      // the bucket may already exist: always push the current limits and mime list
+      const u = await fetch(SB + '/storage/v1/bucket/' + BUCKET, {
+        method: 'PUT', headers: { ...sh, 'content-type': 'application/json' },
+        body: bbody, signal: AbortSignal.timeout(10000)
+      });
+      if (u.ok || r.ok || /already exists|Duplicate/i.test(t)) { bucketState = true; return true; }
+      bucketState = 'bucket ' + u.status + ' ' + (await u.text() || '').slice(0, 160); console.log('[gallery] ' + bucketState); return bucketState;
     } catch (e) { bucketState = 'bucket ' + e.message; console.log('[gallery] ' + bucketState); return bucketState; }
   }
   const pubUrl = key => local ? '/api/gal/f/' + key
@@ -221,6 +227,10 @@ export function makeGallery(X) {
     if (p === '/admin/logout' && m === 'POST') {
       for (const n of ['hsid', 'sid']) { const c = new RegExp('(?:^|; )' + n + '=([a-f0-9]+)').exec(req.headers.cookie || ''); if (c) db.prepare('DELETE FROM sessions WHERE sid=?').run(c[1]); }
       return send(res, 200, { ok: true }, { 'set-cookie': 'hsid=; Path=/; Max-Age=0' });
+    }
+    if (p === '/events' && m === 'GET') {
+      const rows = db.prepare("SELECT * FROM galleries WHERE status='open' ORDER BY COALESCE(event_date,'') DESC, id DESC").all();
+      return send(res, 200, rows.map(g => { const c = counts(g.id); return { slug: g.slug, title: g.title, subtitle: g.subtitle || '', date: g.event_date || '', approved: c.approved, videos: c.videos, link: baseUrl(req) + g.slug }; }));
     }
     if (!p.startsWith('/admin/')) return send(res, 404, { error: 'غير موجود' });
     const A = adminOf(req);

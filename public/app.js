@@ -46,20 +46,27 @@ const covChip = c => `<span>${ico(COVI[c] || 'star', 15)}${esc(c)}</span>`;
 const LOGO = () => meta.logo || '/logo.png';
 
 function shell(html, route) {
-  const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/ask', 'اسأل الذكاء', 'star'], ['#/calendar', 'الرزنامة', 'cal'], ['#/offices', 'مكاتب الهيئة', 'cam'], ['#/about', 'عن المنصة', 'info']];
+  const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/ask', 'اسأل الذكاء', 'star'], ['#/calendar', 'الرزنامة', 'cal'], ['#/media', 'صور وفيديو', 'cam'], ['#/about', 'عن المنصة', 'info']];
   const Lv = L.concat(meta.head ? [['#/office', 'مكتبي', 'user']] : []);
   const B = [L[0], L[1], L[4], L[5], L[3]].filter(Boolean);
   const adm = ['#/admin', meta.me ? 'لوحة الهيئة' : 'دخول الهيئة', 'shield'];
   $('#app').innerHTML = `<header class="top"><div class="bar"><a class="logo" href="#/"><img src="${esc(LOGO())}" alt=""><div><b>الهيئة الطلابية</b><small>جامعة الزيتونة الدولية</small></div></a>
-  <nav class="dt">${Lv.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}${covOK() ? '' : `<a href="#/heads" class="hd ${route === '#/heads' ? 'on' : ''}">${ico('lock', 15)}رؤساء المكاتب</a>`}</nav>
-  <div class="hb">${covOK() ? '' : `<a href="#/heads" class="hd" aria-label="رؤساء المكاتب">${ico('lock')}</a>`}<a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="الهيئة الطلابية">${ico('shield')}</a></div></div></header>
-  ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق.</div>` : ''}<main>${html}<p class="fnote">منصة الهيئة الطلابية – جامعة الزيتونة الدولية. منصة طلابية، لا تمثّل إدارة الجامعة.${covOK() ? '' : ' · <a href="#/heads">دخول رؤساء المكاتب</a>'}</p></main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
+  <nav class="dt">${Lv.concat([adm]).map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>
+  <div class="hb"><a href="#/about" aria-label="عن المنصة">${ico('info')}</a><a href="#/admin" aria-label="الهيئة الطلابية">${ico('shield')}</a></div></div></header>
+  ${meta.demo ? `<div class="demo">${ico('info', 16)} نسخة تجريبية: الأرقام والبيانات للتجربة فقط. لا ترسل معلومات شخصية حقيقية حتى الإطلاق.</div>` : ''}<main>${html}<p class="fnote">منصة الهيئة الطلابية – جامعة الزيتونة الدولية. منصة طلابية، لا تمثّل إدارة الجامعة.</p></main><nav class="bt">${B.map(([h, t, i]) => `<a href="${h}" class="${route === h ? 'on' : ''}">${ico(i)}${t}</a>`).join('')}</nav>`;
   document.querySelector('meta[name=theme-color]').content = '#0f7a3a';
 }
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'سهر الليل' : h < 12 ? 'صباح الخير' : h < 17 ? 'نهارك سعيد' : h < 21 ? 'مساء الخير' : 'ليلة هادئة'; };
 const countUp = (el, to) => { const t0 = performance.now(); const f = t => { const k = Math.min(1, (t - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
 const dayLabel = s => { const d = new Date(s), t = new Date(); const df = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5); return df === 0 ? 'اليوم' : df === 1 ? 'غداً' : df === 2 ? 'بعد غد' : df < 0 ? fmtD(s) : `بعد ${df} أيام`; };
 let tick = null;
+
+async function mediaPage() {
+  const evs = await api('/api/gal/events').catch(() => []);
+  shell(`<section class="hero"><div class="hi">${ico('cam', 16)} صور وفيديو الفعاليات</div><h1>شارك فعالياتك مع الهيئة</h1><p>اختار فعاليتك، ارفع صورك ومقاطعك، واكتب اسمك. مكتب الإعلام يراجع، والموافق عليه بيطلع بالمعرض العام.</p></section>
+  ${evs.length ? `<div class="grid">${evs.map(e => `<a class="tile" href="${esc(e.link)}"><div class="ic">${ico('cam')}</div><b>${esc(e.title)}</b><span>${esc(e.subtitle || '')}${e.date ? ' · ' + fmtD(e.date) : ''}</span><span class="tg">${e.approved} صورة منشورة${e.videos ? ' · ' + e.videos + ' فيديو' : ''}</span></a>`).join('')}</div>` : `<div class="card"><p style="margin:0">ما في فعالية مفتوحة حالياً. أول فعالية بتطلع هون برابطها.</p></div>`}
+  <p class="tg" style="margin-top:14px">الصور بتنزل بدقتها الأصلية، والمقاطع بتنضغط تلقائياً للجودة الأعلى اللي بتسمح فيها المساحة.</p>`, '#/media');
+}
 
 async function home() {
   clearInterval(tick);
@@ -80,6 +87,7 @@ async function home() {
   ${faqs.length ? `<h2>${ico('chat')} آخر ما أجابت عليه الهيئة <small><a href="#/faq">كل الأسئلة</a></small></h2><div class="strip">${faqs.slice(0, 6).map(x => `<a class="sc qa" href="#/faq"><b>${esc(x.question)}</b><p>${esc(x.answer)}</p></a>`).join('')}</div>` : ''}
   ${upcCov.length ? `<h2>${ico('cam')} المكتب الإعلامي في الهيئة يغطي قريباً <small><a href="#/request">لوحة التغطية</a></small></h2><div class="strip">${upcCov.map(i => `<a class="sc" href="#/request"><b>${esc(i.event_name)}</b><div class="meta">${esc(i.organizer)} · ${dayLabel(i.event_date)}</div><div class="tp" style="margin-top:8px">${i.types.map(covChip).join('')}</div></a>`).join('')}</div>` : ''}
   <h2>ماذا تريد أن تفعل؟</h2><div class="grid">
+  <a class="tile" href="#/media"><div class="ic">${ico('cam')}</div><b>صور وفيديو الفعاليات</b><span>ارفع صورك ومقاطعك من الفعالية، وشوف معرض الهيئة بعد الموافقة.</span></a>
   <a class="tile" href="#/voice"><div class="ic">${ico('voice')}</div><b>صوت الطالب</b><span>استفسار أو اقتراح أو شكوى بدون كشف هويتك، وتتابعها برقم التذكرة.</span></a>
   <a class="tile" href="#/faq"><div class="ic">${ico('chat')}</div><b>أنت تسأل والهيئة تجيب</b><span>أرشيف الأسئلة وردود الهيئة الطلابية.</span></a>
   <a class="tile" href="#/calendar"><div class="ic">${ico('cal')}</div><b>رزنامة الفعاليات</b><span>اعرف ما يجري وأضفه لتقويم هاتفك.</span></a>
@@ -131,7 +139,7 @@ async function request() {
 }
 
 function about() {
-  const B = [['voice', 'صوتك بدون خوف', 'ترسل استفساراً أو اقتراحاً أو شكوى بدون اسم. تأخذ رقم تذكرة وتتابع الرد بنفسك.'], ['chat', 'أجوبة الهيئة مرة وحدة', 'كل سؤال يُجاب عليه ويُنشر (بدون هوية صاحبه)، فما تحتاج تسأل نفس السؤال مرتين.'], ['cal', 'كل الفعاليات بمكان واحد', 'رزنامة الجامعة والكليات والنوادي، مع تذكير وإضافة لتقويم هاتفك بضغطة.'], ['cam', 'تغطية الفعاليات', 'رؤساء مكاتب الهيئة يطلبون التصوير والخبر والبوستر ويتابعون حالة الطلب من صفحة خاصة بهم.']];
+  const B = [['voice', 'صوتك بدون خوف', 'ترسل استفساراً أو اقتراحاً أو شكوى بدون اسم. تأخذ رقم تذكرة وتتابع الرد بنفسك.'], ['chat', 'أجوبة الهيئة مرة وحدة', 'كل سؤال يُجاب عليه ويُنشر (بدون هوية صاحبه)، فما تحتاج تسأل نفس السؤال مرتين.'], ['cal', 'كل الفعاليات بمكان واحد', 'رزنامة الجامعة والكليات والنوادي، مع تذكير وإضافة لتقويم هاتفك بضغطة.'], ['cam', 'صور وفيديو الفعاليات', 'ارفع صورك ومقاطعك من فعاليات الهيئة، ومعرض عام للموافق عليه بشعار الهيئة.']];
   shell(`<section class="hero"><div class="hi">${ico('info', 16)} عن المنصة</div><h1>ليش هالبوابة؟</h1><p>منصة تديرها الهيئة الطلابية في جامعة الزيتونة الدولية، مو إدارة الجامعة. مكان واحد يسمع فيه الطالب صوته، يعرف شو صاير، ويشوف تغطية فعالياته.</p><a class="btn gold" href="#/voice">${ico('voice')} أرسل رسالتك الآن</a></section>
   <h2>${ico('star')} شو بتستفيد؟</h2><div class="ab">${B.map(([i, t, d]) => `<div class="tile"><div class="ic">${ico(i)}</div><b>${t}</b><span>${d}</span></div>`).join('')}</div>
   <h2>${ico('check')} كيف تشتغل؟ خطوة بخطوة</h2><div class="card"><div class="tl">
@@ -140,7 +148,7 @@ function about() {
   <div><b>3. الهيئة الطلابية تراجع</b>وإذا تطلّب الأمر، تتابعها الهيئة مع العمادة أو الكلية المعنية.</div>
   <div><b>4. يصلك رد الهيئة</b>تتابعه من صفحة التتبّع، وإذا يهم الجميع يُنشر في «أنت تسأل».</div></div></div>
   <h2>${ico('lock')} وعدنا بخصوصيتك</h2><div class="card"><ul style="margin:0;padding-inline-start:20px"><li>الإرسال مجهول افتراضياً: لا نطلب اسمك ولا حسابك. وسيلة التواصل اختيارية.</li><li>عند الإطلاق سنعلن بوضوح من يدير الخادم وقاعدة البيانات ومن يصله تنبيه الرسائل، وما يظهر لكل جهة.</li><li>الأسئلة المنشورة تظهر بدون أي معلومة عن صاحبها.</li><li>الحماية من الإزعاج تعمل تلقائياً بدون جمع هويتك.</li></ul></div>
-  <h2>${ico('cam')} للكليات والنوادي</h2><div class="card"><p style="margin-top:0">قدّم طلب التغطية قبل فعاليتك بـ <b>72 ساعة</b>، وتابع حالة الطلب (موافقة ثم تكليف ثم تمت التغطية). طلبات التغطية متاحة لرؤساء مكاتب الهيئة (الإعلام، التنظيم، الأنشطة، الأرشيف، قضايا الطلبة) بحساب خاص يمنحه مدير المنصة. تواصل مع مكتبك.</p></div>
+  <h2>${ico('cam')} صور وفيديو الفعاليات</h2><div class="card"><p style="margin-top:0">كل فعالية إلها رابط خاص بينفتح من الموبايل بلا تطبيق وبلا حساب: الطالب يرفع صوره ومقاطعه، مكتب الإعلام يراجع، والموافق عليه بيطلع بالمعرض العام بشعار الهيئة.</p><a class="btn sm alt" href="#/media">شوف فعاليات الهيئة</a></div>
   <h2>أسئلة سريعة</h2>${[['هل يعرف أحد أني أنا صاحب الرسالة؟', 'لا. ما في اسم ولا حساب. فقط رقم التذكرة الذي يظهر لك.'], ['شو لو نسيت رقم التذكرة؟', 'احفظه بصورة أو رسالة لنفسك. بدونه ما في طريقة لربط الرسالة بك، وهذا لحمايتك.'], ['كم يأخذ الرد؟', 'عادة خلال أيام العمل. الحالة تتحدث على صفحة التتبّع: وصلت، قيد المراجعة، تم التحويل، تم الرد.'], ['هل أقدر أثبّت المنصة كتطبيق؟', 'نعم، من «إضافة إلى الشاشة الرئيسية» في المتصفح. تشتغل مثل تطبيق عادي.']].map(([q, a]) => `<details class="card faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}`, '#/about');
 }
 
@@ -295,7 +303,7 @@ async function loadMeta() { meta = await api('/api/meta'); }
 async function route() {
   const h = location.hash || '#/'; scrollTo(0, 0);
   if (!h.startsWith('#/adm-office/') && h !== '#/office') { OP = '/api/heads/office'; ADM = false; }
-  try { if (h.startsWith('#/door/')) return await doorPage(h.slice(7)); if (h.startsWith('#/adm-office/')) { if (!meta.me) return admin(); OP = '/api/admin/office/' + h.split('/')[2]; ADM = true; OT = 'home'; return await officePage(); } if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/ask': askPage, '#/calendar': calendar, '#/request': request, '#/offices': officesPage, '#/office': officePage, '#/about': about, '#/admin': admin, '#/heads': officesPage }[h] || home; await fn(); }
+  try { if (h.startsWith('#/door/')) return await doorPage(h.slice(7)); if (h.startsWith('#/adm-office/')) { if (!meta.me) return admin(); OP = '/api/admin/office/' + h.split('/')[2]; ADM = true; OT = 'home'; return await officePage(); } if (h.startsWith('#/track/')) return await track(decodeURIComponent(h.slice(8))); const fn = { '#/': home, '#/voice': voice, '#/faq': faq, '#/ask': askPage, '#/calendar': calendar, '#/request': request, '#/offices': officesPage, '#/media': mediaPage, '#/office': officePage, '#/about': about, '#/admin': admin, '#/heads': officesPage }[h] || home; await fn(); }
   catch (e) { shell(`<div class="msg err">${esc(e.message)}</div>`, h); }
 }
 window.addEventListener('hashchange', route);
