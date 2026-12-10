@@ -51,3 +51,9 @@ input,textarea,select{font-family:var(--zu-font)}
 /* motion guard */
 @media (prefers-reduced-motion: reduce){*,*:before,*:after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
 @media (max-width:420px){h1{font-size:var(--zu-fs-26)}h2{font-size:var(--zu-fs-20)}body{font-size:var(--zu-fs-15)}}
+
+/* no orange glows anywhere — accent stays a thin detail */
+.hero:after,.aihero:after,.hero:before{display:none!important;content:none!important}
+.hero{background:var(--zu-black)!important;box-shadow:none!important}
+.pri.high{animation:none!important;box-shadow:none!important}
+body:before{opacity:0!important}
