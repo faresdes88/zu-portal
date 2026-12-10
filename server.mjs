@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS media_requests(id INTEGER PRIMARY KEY, event_name TEX
 const now = () => new Date().toISOString();
 for (const c of ['submitted_by INTEGER', 'office TEXT']) { try { db.exec('ALTER TABLE media_requests ADD COLUMN ' + c); } catch {} }
 db.exec('CREATE TABLE IF NOT EXISTS offices(id INTEGER PRIMARY KEY, key TEXT, name TEXT, icon TEXT, keywords TEXT, active INTEGER DEFAULT 1, created_at TEXT)');
-for (const c of ['office_id INTEGER', 'priority TEXT', 'summary TEXT', 'kw TEXT', 'sentiment TEXT']) { try { db.exec('ALTER TABLE tickets ADD COLUMN ' + c); } catch {} }
+for (const c of ['office_id INTEGER', 'priority TEXT', 'summary TEXT', 'kw TEXT', 'sentiment TEXT', 'notified INTEGER DEFAULT 0']) { try { db.exec('ALTER TABLE tickets ADD COLUMN ' + c); } catch {} }
 try { db.exec('ALTER TABLE users ADD COLUMN office_id INTEGER'); } catch {}
 try { db.exec('ALTER TABLE users ADD COLUMN member_id INTEGER'); } catch {}
 const FACULTIES = ['عام','كلية الحقوق','كلية الإرشاد النفسي','كلية الهندسة المعلوماتية','كلية الاقتصاد','معهد التصميم الجرافيكي','معهد التغذية العلاجية'];
@@ -274,7 +274,19 @@ async function api(req, res, url) {
     if (limited(I, 'ch', 10, 600000) || limited(I, 'chd', 40, 864e5)) return send(res, 429, { error: 'وصلت للحد المسموح حالياً. جرّب بعد قليل أو اقرأ أرشيف الأسئلة.' });
     const b = await json(req); const q = str(b && b.q, 500); if (q.length < 3) return send(res, 400, { error: 'اكتب سؤالك' });
     const sc = screen(q); if (sc) return send(res, 200, { answer: sc.answer, sources: [], mode: 'safe', refused: sc.stop });
-    return send(res, 200, await studentChat(q, kbDocs()));
+    // 1) جواب رسمي منشور من الهيئة فقط — ما في جواب مولّد
+    const words = [...new Set(q.replace(/[^\u0600-\u06FFa-zA-Z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 4))].slice(0, 4);
+    const pubs = db.prepare("SELECT ticket_number,public_question,message,official_reply FROM tickets WHERE is_public=1 AND official_reply IS NOT NULL").all();
+    let best = null, bestScore = 0;
+    for (const t of pubs) { const hay = (t.public_question || '') + ' ' + t.message + ' ' + t.official_reply; let c = 0; for (const w of words) if (hay.includes(w)) c++; const r = words.length ? c / words.length : 0; if (r > bestScore) { bestScore = r; best = t; } }
+    if (best && bestScore >= 0.6) return send(res, 200, { answer: best.official_reply, sources: [{ id: best.ticket_number, title: best.public_question || best.message }], mode: 'published', grounded: true, ticket_number: best.ticket_number });
+    // 2) ما في جواب منشور → السؤال بيروح للهيئة، والجواب بينشر بعدين
+    const n = db.prepare('SELECT COUNT(*) c FROM tickets').get().c + 1;
+    const num = `ZU-${new Date().getFullYear()}-${String(n).padStart(4, '0')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    db.prepare('INSERT INTO tickets(ticket_number,category,faculty,academic_year,message,is_anonymous,contact_info,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)').run(num, 'inquiry', 'عام', 1, q, 1, null, now(), now());
+    tagTicket(num); await flush();
+    notify(`سؤال جديد من «اسأل الهيئة» ${num}`);
+    return send(res, 200, { answer: `ما في جواب منشور لهالسؤال بعد. سؤالك وصل الهيئة الطلابية، وبينشر الجواب هون وبأرشيف «أنت تسأل» بعد ما ترد الهيئة. رقم المتابعة: ${num}`, sources: [], mode: 'routed', grounded: false, routed: true, ticket_number: num });
   }
   if (p === '/api/chat/pdf' && m === 'POST') {
     if (limited(I, 'chp', 6, 600000)) return send(res, 429, { error: 'محاولات كثيرة' });
@@ -301,6 +313,33 @@ async function api(req, res, url) {
     return t ? send(res, 200, publicTicket(t)) : send(res, 404, { error: 'لا توجد تذكرة بهذا الرقم' });
   }
   if (p === '/api/faq') { const q = '%' + str(url.searchParams.get('q'), 60) + '%'; return send(res, 200, db.prepare("SELECT ticket_number,category,faculty,public_question,message,official_reply,updated_at FROM tickets WHERE is_public=1 AND (public_question LIKE ? OR official_reply LIKE ? OR message LIKE ?) ORDER BY updated_at DESC LIMIT 100").all(q, q, q).map(r => ({ id: r.ticket_number, category: r.category, faculty: r.faculty, question: r.public_question || r.message, answer: r.official_reply, updated_at: r.updated_at }))); }
+
+  // ---------- hook (agent): أسئلة الطلاب تروح للهيئة ----------
+  if (p.startsWith('/api/hook/')) {
+    const KEY = process.env.NOTIFY_KEY;
+    const k = req.headers['x-hook-key'] || url.searchParams.get('k') || '';
+    if (!KEY) return send(res, 503, { error: 'الربط موقوف' });
+    if (k !== KEY) return send(res, 401, { error: 'مفتاح غير صحيح' });
+    if (p === '/api/hook/pending' && m === 'GET') {
+      const rows = db.prepare("SELECT ticket_number,category,faculty,academic_year,message,created_at,status FROM tickets WHERE COALESCE(notified,0)=0 AND status='new' ORDER BY created_at ASC LIMIT 50").all();
+      return send(res, 200, { count: rows.length, questions: rows.map(r => ({ number: r.ticket_number, category: CATS[r.category] || r.category, faculty: r.faculty, year: r.academic_year, text: r.message, at: r.created_at })) });
+    }
+    if (p === '/api/hook/ack' && m === 'POST') {
+      const b = await json(req); const list = Array.isArray(b && b.numbers) ? b.numbers.slice(0, 100).map(x => str(x, 40)) : [];
+      for (const num of list) db.prepare('UPDATE tickets SET notified=1 WHERE ticket_number=?').run(num);
+      await flush(); return send(res, 200, { ok: true, acked: list.length });
+    }
+    if (p === '/api/hook/answer' && m === 'POST') {
+      const b = await json(req); const num = str(b && b.number, 40).toUpperCase(); const reply = str(b && b.reply, 4000);
+      if (!num || reply.length < 2) return send(res, 400, { error: 'رقم أو رد ناقص' });
+      const t = db.prepare('SELECT * FROM tickets WHERE ticket_number=?').get(num); if (!t) return send(res, 404, { error: 'ما في تذكرة بهالرقم' });
+      const pub = b.publish === false ? 0 : 1;
+      const pq = str(b && b.public_question, 300) || t.public_question || t.message.slice(0, 200);
+      db.prepare('UPDATE tickets SET status=?,official_reply=?,is_public=?,public_question=?,notified=1,updated_at=? WHERE id=?').run(pub ? 'published_faq' : 'resolved', reply, pub, pq, now(), t.id);
+      await flush(); return send(res, 200, { ok: true, number: num, published: !!pub });
+    }
+    return send(res, 404, {});
+  }
 
   // public: events
   if (p === '/api/events' && m === 'GET') return send(res, 200, db.prepare("SELECT id,title,description,organizer,faculty,location,start_time,end_time,registration_url,poster_url,status FROM events WHERE status!='cancelled' OR 1 ORDER BY start_time").all());

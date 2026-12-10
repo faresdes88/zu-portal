@@ -46,7 +46,7 @@ const covChip = c => `<span>${ico(COVI[c] || 'star', 15)}${esc(c)}</span>`;
 const LOGO = () => meta.logo || '/logo.png';
 
 function shell(html, route) {
-  const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/ask', 'اسأل الذكاء', 'star'], ['#/calendar', 'الرزنامة', 'cal'], ['#/media', 'صور وفيديو', 'cam'], ['#/about', 'عن المنصة', 'info']];
+  const L = [['#/', 'الرئيسية', 'home'], ['#/voice', 'صوت الطالب', 'voice'], ['#/faq', 'أنت تسأل', 'chat'], ['#/ask', 'اسأل الهيئة', 'star'], ['#/calendar', 'الرزنامة', 'cal'], ['#/media', 'صور وفيديو', 'cam'], ['#/about', 'عن المنصة', 'info']];
   const Lv = L.concat(meta.head ? [['#/office', 'مكتبي', 'user']] : []);
   const B = [L[0], L[1], L[4], L[5], L[3]].filter(Boolean);
   const adm = ['#/admin', meta.me ? 'لوحة الهيئة' : 'دخول الهيئة', 'shield'];
