@@ -30,18 +30,6 @@
     if (!gallery.open) {
       $('#upCard').innerHTML = '<h2>الرفع مقفول</h2><p class="hint" style="margin:0">هذه الفعالية ما بتقبل صور جديدة حالياً.</p>';
     }
-    render();
-  }
-
-  function render() {
-    const g = $('#grid'), e = $('#gempty');
-    const ph = (gallery && gallery.photos) || [];
-    $('#gcount').textContent = ph.length ? ph.length + ' منشور' : '';
-    if (!ph.length) { g.innerHTML = ''; e.style.display = 'block'; return; }
-    e.style.display = 'none';
-    g.innerHTML = ph.map(p => p.kind === 'video'
-      ? `<div class="vcell"><video src="${esc(p.url)}" ${p.thumb ? `poster="${esc(p.thumb)}"` : ''} controls playsinline preload="none"></video></div>`
-      : `<a href="${esc(p.url)}" data-full="${esc(p.url)}"><img loading="lazy" src="${esc(p.thumb)}" alt="صورة من الفعالية"></a>`).join('');
   }
 
   function drawThumbs() {
@@ -198,7 +186,8 @@
     }
   };
 
-  $('#grid').onclick = e => {
+  const gridEl = $('#grid');
+  if (gridEl) gridEl.onclick = e => {
     const a = e.target.closest('a[data-full]'); if (!a) return;
     e.preventDefault(); $('#lbimg').src = a.dataset.full; $('#lb').classList.add('on');
   };

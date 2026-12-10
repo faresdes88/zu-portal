@@ -156,6 +156,7 @@ export function makeGallery(X) {
 
     // ---------- public ----------
     if (p === '/f/' || p.startsWith('/f/')) {
+      if (!adminOf(req)) return send(res, 401, { error: 'غير مصرّح' });
       if (local) {
         const f = path.join(PHOTOS, decodeURIComponent(p.slice(3)).replace(/\//g, '__'));
         if (!f.startsWith(PHOTOS) || !fs.existsSync(f)) return send(res, 404, { error: 'غير موجودة' });
@@ -166,8 +167,8 @@ export function makeGallery(X) {
     let mm;
     if ((mm = /^\/e\/([A-Za-z0-9_-]{2,40})$/.exec(p)) && m === 'GET') {
       const g = gBySlug(mm[1]); if (!g) return send(res, 404, { error: 'الرابط غير صحيح' });
-      const rows = db.prepare("SELECT id,key,thumb_key,kind,dur,created_at FROM gallery_photos WHERE gallery_id=? AND status='approved' ORDER BY id").all(g.id);
-      return send(res, 200, { title: g.title, subtitle: g.subtitle || '', date: g.event_date || '', open: g.status === 'open', logo: brand(), photos: rows.map(photoOut), counts: { approved: rows.length } });
+      // photos stay private: the public link only carries the event header, never media
+      return send(res, 200, { title: g.title, subtitle: g.subtitle || '', date: g.event_date || '', open: g.status === 'open', logo: brand(), photos: [], counts: { approved: 0 } });
     }
     if ((mm = /^\/e\/([A-Za-z0-9_-]{2,40})\/upload$/.exec(p)) && m === 'POST') {
       if (over('up:' + I, 40, 600000)) return send(res, 429, { error: 'محاولات كثيرة، جرّب بعد شوي' });
