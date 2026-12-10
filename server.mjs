@@ -7,6 +7,7 @@ import qrcode from 'qrcode-generator';
 import { analyze, draftReply, cluster, narrative, tokens, DEFAULT_KW } from './smart.mjs';
 import { buildReport } from './report.mjs';
 import { makeWork, MOD, ROLES as ORL } from './work.mjs';
+import { makeGallery } from './gallery.mjs';
 import { anonymize, retrieve, screen, studentChat, officeAssist, draftWithModel, reportText, workSummary, aiOn, cfg, quota } from './ai.mjs';
 
 const PORT = +process.env.PORT || 3000;
@@ -196,6 +197,7 @@ const publicTicket = t => ({ ticket_number: t.ticket_number, category: t.categor
 // ---------- api ----------
 async function api(req, res, url) {
   const p = url.pathname, m = req.method, u = user(req), hu = headUser(req), I = ip(req);
+  if (p.startsWith('/api/gal/')) return GAL.api(req, res, url);
   const need = perm => { if (!can(u, perm)) { send(res, u ? 403 : 401, { error: u ? 'ليس لديك صلاحية' : 'يلزم تسجيل الدخول' }); return false; } return true; };
   const cu = u || hu;
   const needCov = () => { if (!can(cu, 'coverage')) { send(res, 401, { error: 'يلزم تسجيل الدخول' }); return false; } return true; };
@@ -453,6 +455,8 @@ async function api(req, res, url) {
   return send(res, 404, { error: 'غير موجود' });
 }
 
+const GAL = makeGallery({ db, send, json, str, readBody, now, snapshot, headUser, user, verify, DATA, brand: () => db.prepare("SELECT v FROM settings WHERE k='logo'").get()?.v || null });
+if (process.env.SUPABASE_URL && process.env.SUPABASE_KEY) GAL.ensureBucket().catch(() => {});
 initWork();
 http.createServer(async (req, res) => {
   try {
@@ -467,6 +471,11 @@ http.createServer(async (req, res) => {
       const lg = db.prepare("SELECT v FROM settings WHERE k='logo'").get()?.v; const ty = lg ? { '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' }[path.extname(lg)] : null;
       const man = JSON.parse(fs.readFileSync(path.join(PUB, 'manifest.json'), 'utf8')); if (lg) man.icons = [{ src: lg, sizes: '192x192', type: ty }, { src: lg, sizes: '512x512', type: ty }, { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }];
       res.writeHead(200, { 'content-type': 'application/manifest+json', 'cache-control': 'no-cache' }); return res.end(JSON.stringify(man));
+    }
+    if (url.pathname === '/manage' || /^\/e\/[A-Za-z0-9_-]{2,40}\/?$/.test(url.pathname)) {
+      const pg = url.pathname === '/manage' ? 'manage.html' : 'event.html';
+      res.writeHead(200, { 'content-type': mime['.html'], 'cache-control': 'no-cache' });
+      return res.end(fs.readFileSync(path.join(PUB, pg)));
     }
     let f = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
     let base = PUB; if (f.startsWith('/uploads/')) { base = path.join(DATA); }
