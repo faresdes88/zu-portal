@@ -266,6 +266,11 @@ export function makeGallery(X) {
       const rows = db.prepare("SELECT id,ticket_number,category,faculty,academic_year,message,status,official_reply,is_public,public_question,created_at,updated_at FROM tickets ORDER BY (status='new') DESC, created_at DESC LIMIT 200").all();
       return send(res, 200, rows.map(t => ({ id: t.id, number: t.ticket_number, category: t.category, category_ar: CAT_AR[t.category] || t.category, faculty: t.faculty, year: t.academic_year, message: t.message, status: t.status, status_ar: ST_AR[t.status] || t.status, reply: t.official_reply || '', is_public: !!t.is_public, public_question: t.public_question || '', at: t.created_at, updated: t.updated_at })));
     }
+    if ((mm = /^\/admin\/tickets\/(\d+)$/.exec(p)) && m === 'DELETE') {
+      const t = db.prepare('SELECT id FROM tickets WHERE id=?').get(+mm[1]); if (!t) return send(res, 404, { error: 'ما في تذكرة' });
+      db.prepare('DELETE FROM tickets WHERE id=?').run(t.id); snapshot();
+      return send(res, 200, { ok: true });
+    }
     if ((mm = /^\/admin\/tickets\/(\d+)$/.exec(p)) && m === 'PATCH') {
       const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(+mm[1]); if (!t) return send(res, 404, { error: 'ما في تذكرة' });
       const b = (await json(req)) || {};

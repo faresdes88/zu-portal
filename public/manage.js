@@ -153,6 +153,7 @@
             </select>
             <label class="chk2"><input type="checkbox" data-pub="${t.id}" ${t.is_public ? 'checked' : ''}> انشر الجواب بالبوابة (أرشيف «أنت تسأل»)</label>
             <button class="btn" data-save="${t.id}" type="button">حفظ ونشر</button>
+            <button class="btn gh" data-tdel="${t.id}" type="button">حذف</button>
           </div>
           <div class="msg" data-m="${t.id}"></div>
         </div>
@@ -168,6 +169,10 @@
       ? `<div class="vhint">الأسئلة اللي لسا بلا جواب. اكتب الرد، فعّل «انشر الجواب بالبوابة»، واحفظ — الطالب بيشوفه على صفحته وبأرشيف «أنت تسأل».</div>`
       : `<div class="vhint">كل أسئلة الطلاب (${rows.length}). اضغط على أي تذكرة لتكتب الرد أو تغيّر الحالة.</div>`;
     frame(head + (list.length ? list.map(t => ticketCard(t, mode === 'reply')).join('') : '<div class="empty">ما في أسئلة جديدة.</div>'), mode === 'reply' ? 'الرد على الطلاب' : 'التذاكر');
+    document.querySelectorAll('[data-tdel]').forEach(b => b.onclick = async () => {
+      if (!confirm('تحذف هالتذكرة نهائياً؟')) return;
+      try { await api('/admin/tickets/' + b.dataset.tdel, { method: 'DELETE' }); boot(); } catch (e) { flash(e.message); }
+    });
     document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
       const id = b.dataset.save, m = document.querySelector(`[data-m="${id}"]`);
       const reply = document.querySelector(`[data-reply="${id}"]`).value.trim();
