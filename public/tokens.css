@@ -80,3 +80,9 @@ details.card summary,details.faq summary{color:#fff}
 .empty{background:transparent!important;border-color:var(--zu-line-2)!important;color:var(--zu-text-3)!important}
 .fnote{color:var(--zu-text-3)!important}
 .fnote a{color:var(--zu-text-2)}
+
+/* one header everywhere */
+header.top,body>.top{background:var(--zu-black)!important;border-bottom:2px solid var(--zu-orange)!important;box-shadow:none!important;color:#fff!important}
+header.top .logo img,body>.top img{width:44px;height:44px;border-radius:11px;background:#fff;padding:3px;object-fit:contain}
+header.top b,body>.top b{font-size:16px;line-height:1.2;color:#fff}
+header.top small,body>.top small{font-size:11.5px;color:var(--zu-text-2)}

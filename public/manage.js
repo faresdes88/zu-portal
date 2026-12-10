@@ -132,6 +132,20 @@
   }
 
 
+  function shrinkImg(file, maxSide, q) {
+    return new Promise(res => {
+      const url = URL.createObjectURL(file); const img = new Image();
+      img.onload = () => {
+        let { width: w, height: h } = img; const k = Math.min(1, maxSide / Math.max(w, h));
+        w = Math.round(w * k); h = Math.round(h * k);
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+        c.toBlob(b => res(b), 'image/jpeg', q);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+      img.src = url;
+    });
+  }
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
@@ -214,6 +228,11 @@
           <a class="btn gh" id="arch" href="/api/gal/admin/galleries/${g.id}/archive" style="text-align:center;text-decoration:none;display:block">تنزيل أرشيف الفعالية (ZIP)</a>
           <button class="btn gh" id="clr">تفريغ المكان بعد الأرشيف</button>
         </div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn o" id="man" type="button">ارفع من موبايلك (بينشر مباشرة)</button>
+        </div>
+        <input type="file" id="manf" accept="image/*,video/*" multiple hidden>
+        <div class="msg" id="manm"></div>
         <small style="color:#6f6f70;display:block;margin-top:7px">${g.counts.videos} فيديو · ${g.counts.bytes ? (g.counts.bytes / 1048576).toFixed(0) + ' م.ب' : '0 م.ب'}${g.counts.archived ? ` · ${g.counts.archived} مؤرشف` : ''}</small>
         <div class="msg" id="msg"></div>
       </div>
@@ -233,6 +252,33 @@
     $('#back').onclick = () => list();
     $('#cp').onclick = () => { const i = $('#lk'); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); flash('انتسخ الرابط', 'ok'); };
     $('#qrp').onclick = () => qrModal(cur);
+    const manMsg = (t, k) => { const m = $('#manm'); m.className = 'msg on ' + k; m.textContent = t; };
+    $('#man').onclick = () => $('#manf').click();
+    $('#manf').onchange = async () => {
+      const fs = [...$('#manf').files]; if (!fs.length) return;
+      let ok = 0, bad = 0, last = '';
+      for (let i = 0; i < fs.length; i++) {
+        const f = fs[i];
+        manMsg(`عم نرفع ${i + 1} من ${fs.length}…`, 'work');
+        try {
+          let body = f, ct = f.type || 'image/jpeg';
+          if (/^image\//.test(ct) && f.size > 8e6) {
+            body = await shrinkImg(f, 2600, 0.9); ct = 'image/jpeg';
+            if (!body || body.size > 8e6) throw new Error('الصورة أكبر من 8 ميجا');
+          }
+          if (/^video\//.test(ct) && f.size > 45e6) throw new Error('المقطع أكبر من 45 ميجا');
+          const r = await fetch(`/api/gal/e/${g.slug}/upload?name=${encodeURIComponent('مكتب الإعلام')}`, { method: 'POST', headers: { 'content-type': ct }, body });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || 'فشل الرفع');
+          ok++;
+        } catch (e) { bad++; last = e.message; }
+      }
+      $('#manf').value = '';
+      if (ok && !bad) manMsg(`انرفع ${ok} ونُشر بالمعرض فوراً.`, 'ok');
+      else if (ok) manMsg(`انرفع ${ok}، وفشل ${bad}${last ? ' — ' + last : ''}.`, 'work');
+      else manMsg(last || 'ما انرفع ولا ملف.', 'err');
+      detail(cur);
+    };
     $('#qlsave').onclick = async () => {
       try { await api('/admin/galleries/' + cur, { method: 'PATCH', body: { qr_label: $('#ql2').value } }); flash('انحفظ الاسم — الـQR صار بيطلع فيه', 'ok'); }
       catch (e) { flash(e.message); }

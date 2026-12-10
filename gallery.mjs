@@ -172,7 +172,8 @@ export function makeGallery(X) {
     if ((mm = /^\/e\/([A-Za-z0-9_-]{2,40})\/upload$/.exec(p)) && m === 'POST') {
       if (over('up:' + I, 40, 600000)) return send(res, 429, { error: 'محاولات كثيرة، جرّب بعد شوي' });
       const g = gBySlug(mm[1]); if (!g) return send(res, 404, { error: 'الرابط غير صحيح' });
-      if (g.status !== 'open') return send(res, 400, { error: 'الرفع مقفول لهذه الفعالية' });
+      const adm = adminOf(req);
+      if (!adm && g.status !== 'open') return send(res, 400, { error: 'الرفع مقفول لهذه الفعالية' });
       const ct = (req.headers['content-type'] || '').split(';')[0].trim();
       const isVid = /^video\//.test(ct);
       if (!isVid && !/^image\/(jpeg|png|webp)$/.test(ct)) return send(res, 400, { error: 'صور أو مقاطع فيديو فقط' });
@@ -189,8 +190,9 @@ export function makeGallery(X) {
         db.prepare('UPDATE gallery_photos SET thumb_key=? WHERE id=?').run(k, ph.id); snapshot();
         return send(res, 200, { ok: true });
       }
-      const name = str(url.searchParams.get('name'), 40).replace(/[\u0000-\u001f]/g, '');
-      if (name.length < 2) return send(res, 400, { error: 'اكتب اسمك' });
+      let name = str(url.searchParams.get('name'), 40).replace(/[\u0000-\u001f]/g, '');
+      if (adm) name = name.length >= 2 ? name : (adm.name || 'مكتب الإعلام');
+      else if (name.length < 2) return send(res, 400, { error: 'اكتب اسمك' });
       const total = db.prepare('SELECT COUNT(*) c FROM gallery_photos WHERE gallery_id=?').get(g.id).c;
       if (total >= MAX_PER_GALLERY) return send(res, 400, { error: 'المعرض وصل الحد الأقصى' });
       if (isVid) {
@@ -198,7 +200,8 @@ export function makeGallery(X) {
         if (vids >= MAX_VIDEOS) return send(res, 400, { error: 'وصلت الفعالية الحد الأقصى (' + MAX_VIDEOS + ' مقطع)' });
       }
       const dur = isVid ? Math.max(0, Math.min(600, parseFloat(url.searchParams.get('dur') || '0') || 0)) : null;
-      const r = db.prepare('INSERT INTO gallery_photos(gallery_id,name,mime,size,status,ip,created_at,kind,dur) VALUES(?,?,?,?,?,?,?,?,?)').run(g.id, name, real, buf.length, 'pending', I, now(), isVid ? 'video' : 'photo', dur);
+      const st = adm ? 'approved' : 'pending';
+      const r = db.prepare('INSERT INTO gallery_photos(gallery_id,name,mime,size,status,ip,created_at,kind,dur) VALUES(?,?,?,?,?,?,?,?,?)').run(g.id, name, real, buf.length, st, I, now(), isVid ? 'video' : 'photo', dur);
       const id = +r.lastInsertRowid;
       const ext = real === 'image/png' ? '.png' : real === 'image/webp' ? '.webp' : real === 'video/webm' ? '.webm' : isVid ? '.mp4' : '.jpg';
       const key = g.slug + '/' + id + ext;
