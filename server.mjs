@@ -325,8 +325,9 @@ async function api(req, res, url) {
       const rows = db.prepare("SELECT ticket_number,category,faculty,academic_year,message,created_at,status FROM tickets WHERE COALESCE(notified,0)=0 AND status='new' ORDER BY created_at ASC LIMIT 50").all();
       return send(res, 200, { count: rows.length, questions: rows.map(r => ({ number: r.ticket_number, category: CATS[r.category] || r.category, faculty: r.faculty, year: r.academic_year, text: r.message, at: r.created_at })) });
     }
-    if (p === '/api/hook/ack' && m === 'POST') {
-      const b = await json(req); const list = Array.isArray(b && b.numbers) ? b.numbers.slice(0, 100).map(x => str(x, 40)) : [];
+    if (p === '/api/hook/ack' && (m === 'POST' || m === 'GET')) {
+      const b = m === 'GET' ? { numbers: String(url.searchParams.get('numbers') || '').split(',').filter(Boolean) } : await json(req);
+      const list = Array.isArray(b && b.numbers) ? b.numbers.slice(0, 100).map(x => str(x, 40)) : [];
       for (const num of list) db.prepare('UPDATE tickets SET notified=1 WHERE ticket_number=?').run(num);
       await flush(); return send(res, 200, { ok: true, acked: list.length });
     }
