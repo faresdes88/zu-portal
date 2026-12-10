@@ -5,7 +5,11 @@
   const MAXFILES = 10;
   let files = [], gallery = null, busy = false;
 
-  const msg = (t, kind) => { const m = $('#msg'); m.className = 'msg on ' + kind; m.textContent = t; };
+  const msg = (t, kind, retry) => {
+    const m = $('#msg'); m.className = 'msg on ' + kind;
+    m.textContent = t;
+    if (retry) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn o'; b.textContent = 'حاول مرة تانية'; b.style.marginTop = '10px'; b.onclick = () => { m.className = 'msg'; m.textContent = ''; $('#sendBtn').disabled = false; $('#sendBtn').click(); }; m.appendChild(document.createElement('div')).appendChild(b); }
+  };
   const hide = () => { $('#msg').className = 'msg'; };
 
   async function load() {
@@ -127,6 +131,7 @@
     URL.revokeObjectURL(files[+i].preview); files.splice(+i, 1); drawThumbs();
   };
   $('#nm').oninput = () => { if (files.length) hide(); };
+  window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = 'الرفع لسا شغال — إذا سكّرت الصفحة بتضيع الملفات'; return e.returnValue; } });
 
   $('#sendBtn').onclick = async () => {
     if (busy) return;
@@ -174,16 +179,21 @@
             if (th) fetch(`/api/gal/e/${slug}/upload?pid=${j.id}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: th }).catch(() => {});
           } catch {}
         }
-      } catch (e) { failed++; lastErr = e.message; console.log('upload failed', e.message); }
+      } catch (e) {
+        failed++;
+        const m = String(e && e.message || '');
+        lastErr = /Failed to fetch|NetworkError|load failed/i.test(m) ? 'الإنترنت انقطع — الملف ما انرفع' : (/413|too large|أكبر/i.test(m) ? 'الملف أكبر من المسموح' : (m || 'فشل الرفع'));
+        console.log('upload failed', m);
+      }
     }
     busy = false; $('#pickBtn').disabled = false;
     if (done && !failed) {
       files.forEach(f => URL.revokeObjectURL(f.preview)); files = []; drawThumbs(); $('#ok').checked = false;
       msg(`تم إرسال ${done} ${done === 1 ? 'ملف' : 'ملفات'}. بتنشر بالمعرض بعد موافقة مكتب الإعلام.`, 'ok');
     } else if (done && failed) {
-      msg(`تم إرسال ${done}، وفشلت ${failed}${lastErr ? ' — ' + lastErr : ''}.`, 'work');
+      msg(`تم إرسال ${done}، وفشلت ${failed}${lastErr ? ' — ' + lastErr : ''}.`, 'work', true);
     } else {
-      msg(lastErr || 'ما انرفع ولا ملف. جرّب مرة تانية.', 'err');
+      msg(lastErr || 'ما انرفع ولا ملف.', 'err', true);
       $('#sendBtn').disabled = false;
     }
   };
