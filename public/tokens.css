@@ -1,0 +1,53 @@
+/* ===== ZU design system — single source of truth =====
+   Colors: black base, ZU green, orange as accent only (thin lines, icons, numbers).
+   Loaded last so it wins over legacy rules. */
+:root{
+  --zu-black:#0b0b0b; --zu-black-2:#131313; --zu-black-3:#1b1b1b;
+  --zu-line:#262626; --zu-line-2:#343434;
+  --zu-text:#f2f2f2; --zu-text-2:#a6a6a6; --zu-text-3:#6f6f6f;
+  --zu-green:#0f7a3a; --zu-green-2:#0b6430; --zu-green-soft:rgba(15,122,58,.16);
+  --zu-orange:#f37041; --zu-orange-soft:rgba(243,112,65,.12);
+  --zu-red:#b3402f; --zu-ok:#0f8f3e;
+  --zu-font:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;
+  --zu-fs-11:11px; --zu-fs-12:12.5px; --zu-fs-13:13.5px; --zu-fs-15:15px;
+  --zu-fs-17:17px; --zu-fs-20:20px; --zu-fs-26:26px; --zu-fs-32:32px;
+  --zu-lh-tight:1.3; --zu-lh:1.7;
+  --zu-s1:4px; --zu-s2:8px; --zu-s3:12px; --zu-s4:16px; --zu-s5:24px; --zu-s6:32px;
+  --zu-r-sm:10px; --zu-r:14px; --zu-r-lg:18px; --zu-r-xl:26px; --zu-r-pill:999px;
+  --zu-shadow:0 10px 28px -18px rgba(0,0,0,.85);
+  --zu-dur:160ms; --zu-ease:cubic-bezier(.2,.7,.3,1);
+}
+/* type */
+body{font-family:var(--zu-font)}
+h1{font-weight:800;line-height:var(--zu-lh-tight)}
+h2{font-weight:800;line-height:var(--zu-lh-tight)}
+/* buttons */
+.btn{background:var(--zu-green);color:#fff;border-radius:var(--zu-r);font-weight:800;
+     transition:background var(--zu-dur) var(--zu-ease),transform var(--zu-dur) var(--zu-ease),border-color var(--zu-dur)}
+.btn:hover{background:var(--zu-green-2)}
+.btn:active{transform:translateY(1px)}
+.btn.alt{background:transparent;color:var(--zu-text);border:1.5px solid var(--zu-line-2)}
+.btn.alt:hover{background:var(--zu-black-3)}
+.btn.gh{background:var(--zu-black-3);color:var(--zu-text);border:1.5px solid var(--zu-line-2)}
+.btn.gh:hover{background:#222}
+.btn.o,.btn.gold{background:var(--zu-orange);color:#141414}
+.btn.red{background:var(--zu-red);color:#fff}
+.btn:disabled,.btn[disabled]{opacity:.45;transform:none}
+/* surfaces */
+.card{background:var(--zu-black-2);border:1px solid var(--zu-line);border-radius:var(--zu-r-lg);box-shadow:var(--zu-shadow)}
+/* inputs */
+input,textarea,select{font-family:var(--zu-font)}
+/* badges / chips */
+.pill,.badge{border-radius:var(--zu-r-pill);font-size:var(--zu-fs-11);font-weight:700;padding:1px 9px}
+/* tabs */
+.tabs button{border-radius:var(--zu-r-pill);border:1px solid var(--zu-line-2);background:var(--zu-black-3);color:var(--zu-text-2);
+             transition:background var(--zu-dur) var(--zu-ease),color var(--zu-dur) var(--zu-ease)}
+.tabs button.on{background:var(--zu-green);color:#fff;border-color:var(--zu-green)}
+/* alerts */
+.msg{border-radius:var(--zu-r);font-size:var(--zu-fs-13)}
+.msg.err{background:#2a1210;color:#ffb3a5;border:1px solid #5a2a22}
+.msg.ok{background:#0d2417;color:#9fe0b5;border:1px solid #1f4d31}
+.msg.work{background:#241a0c;color:#ffc98a;border:1px solid #4d3a1c}
+/* motion guard */
+@media (prefers-reduced-motion: reduce){*,*:before,*:after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}}
+@media (max-width:420px){h1{font-size:var(--zu-fs-26)}h2{font-size:var(--zu-fs-20)}body{font-size:var(--zu-fs-15)}}
