@@ -66,3 +66,17 @@ body:before{opacity:0!important}
 .demo{background:var(--zu-black-2)!important;border-bottom:1px solid var(--zu-line)!important;color:var(--zu-text-2)!important}
 .demo svg{color:var(--zu-orange)}
 .rbanner{background:var(--zu-black-2)!important;border:1px solid var(--zu-line)!important;border-inline-start:4px solid var(--zu-orange)!important}
+
+/* dark surfaces everywhere on student pages */
+.tile{background:var(--zu-black-2)!important;border:1px solid var(--zu-line)!important;color:var(--zu-text)!important}
+.tile:hover{border-color:var(--zu-green)!important;transform:translateY(-2px)}
+.tile .ic{background:var(--zu-black-3)!important;color:var(--zu-orange)!important}
+.tile b{color:#fff}
+.tile span,.tile .tg{color:var(--zu-text-2)!important}
+.sc{background:var(--zu-black-2)!important;border:1px solid var(--zu-line)!important;color:var(--zu-text)!important}
+.sc b{color:#fff}
+details.card,details.faq{background:var(--zu-black-2)!important;border:1px solid var(--zu-line)!important;color:var(--zu-text)!important}
+details.card summary,details.faq summary{color:#fff}
+.empty{background:transparent!important;border-color:var(--zu-line-2)!important;color:var(--zu-text-3)!important}
+.fnote{color:var(--zu-text-3)!important}
+.fnote a{color:var(--zu-text-2)}
