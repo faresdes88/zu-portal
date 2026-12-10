@@ -91,3 +91,13 @@ header.top small,body>.top small{font-size:11.5px;color:var(--zu-text-2)}
 header.top .hb a.lk{background:transparent;color:var(--zu-text-3);border:1px solid var(--zu-line);width:34px;height:34px;border-radius:10px}
 header.top .hb a.lk:hover{color:#fff;border-color:var(--zu-line-2);background:var(--zu-black-3)}
 header.top .hb a.lk svg{width:17px;height:17px;stroke-width:1.4}
+/* desktop header: quiet nav, orange as a thin line only */
+nav.dt{gap:4px}
+nav.dt a{border-radius:0;padding:8px 12px;position:relative;color:var(--zu-text-2)}
+nav.dt a:hover{background:rgba(255,255,255,.05)!important;color:#fff!important}
+nav.dt a.on{background:transparent!important;color:#fff!important;font-weight:700!important;box-shadow:none!important}
+nav.dt a.on:after{content:"";position:absolute;inset-inline:10px;bottom:-2px;height:2px;border-radius:2px;background:var(--zu-orange)}
+nav.dt a.on svg{color:var(--zu-orange)}
+header.top .bar{padding:9px 20px;gap:16px}
+header.top{border-bottom:1px solid var(--zu-line-2)!important}
+@media(min-width:761px){header.top .bar{max-width:1180px}}
