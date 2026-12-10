@@ -31,7 +31,7 @@ input[type=text]:focus{outline:none;border-color:var(--g)}
 .btn.g{background:var(--g);color:#fff;flex:1}
 .btn.o{background:var(--o);color:#141414;flex:1}
 .btn.gh{background:#1b1b1b;color:#fff;border:1.5px solid #343434;flex:1}
-.btn:disabled{opacity:.4;cursor:default}
+.btn:disabled{opacity:1;cursor:default}.btn.g:disabled{background:#1b1b1b;color:#8f8f8f;border:1.5px solid #2e2e2e}.btn.gh:disabled{color:#6f6f6f}
 .sel{margin-top:10px;font-size:13px;color:#cfcfcf;display:none}
 .sel.on{display:block}
 .sel b{color:#fff}
@@ -71,7 +71,7 @@ footer{text-align:center;color:#7d7d7d;font-size:12.5px;margin-top:26px}
     <label class="fl" for="nm">اسمك</label>
     <input type="text" id="nm" placeholder="مثال: محمد الحلبي" autocomplete="name" maxlength="40">
     <div class="pick">
-      <button class="btn gh" id="pickBtn" type="button">اختر صور أو مقاطع</button>
+      <button class="btn gh" id="pickBtn" type="button">اختر صور/مقاطع</button>
       <button class="btn g" id="sendBtn" type="button" disabled>أرسل الملفات</button>
     </div>
     <input type="file" id="file" accept="image/*,video/*" multiple hidden>
@@ -89,5 +89,5 @@ footer{text-align:center;color:#7d7d7d;font-size:12.5px;margin-top:26px}
   <footer>الهيئة الطلابية – جامعة الزيتونة الدولية</footer>
 </main>
 <div class="lb" id="lb"><b>×</b><img id="lbimg" alt=""><p>اضغط بأي مكان للإغلاق</p></div>
-<script src="/event.js?v=6"></script>
+<script src="/event.js?v=7"></script>
 </body></html>
