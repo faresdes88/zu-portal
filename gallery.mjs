@@ -240,7 +240,8 @@ export function makeGallery(X) {
       const b = (await json(req)) || {};
       const ad = adminOf(req);
       if (!ad || !ad.u) return send(res, 401, { error: 'لازم تسجّل دخول' });
-      const u = ad.u;
+      const u = db.prepare('SELECT * FROM users WHERE id=?').get(ad.u.id);
+      if (!u || !u.pass) return send(res, 400, { error: 'ما في حساب' });
       if (!verify(String(b.current_password || ''), u.pass)) return send(res, 400, { error: 'كلمة المرور الحالية غير صحيحة' });
       const email = b.email !== undefined ? str(b.email, 100).toLowerCase() : u.email;
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) return send(res, 400, { error: 'البريد الإلكتروني غير صحيح' });
