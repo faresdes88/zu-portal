@@ -281,3 +281,9 @@ details.card summary,details.faq summary{color:var(--zu-ink)!important}
   .hero h1{font-size:21px!important}
   main{padding:10px 10px 92px!important}
 }
+
+/* ---------- layout guards ---------- */
+html,body{overflow-x:hidden;max-width:100%}
+@media(min-width:761px){header.top .bar,body>.top .bar{max-width:1080px!important}}
+nav.dt{flex-wrap:nowrap!important}
+.strip{scrollbar-width:none}
