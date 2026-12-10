@@ -2,7 +2,7 @@
   const $ = s => document.querySelector(s);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const app = () => $('#app');
-  let me = null, view = 'list', cur = null, filter = 'pending';
+  let me = null, view = 'list', cur = null, filter = 'pending', sec = 'events';
 
   async function api(path, opt = {}) {
     const o = { headers: { accept: 'application/json' }, ...opt };
@@ -78,7 +78,12 @@
     let gs = [];
     try { gs = await api('/admin/galleries'); } catch (e) { return flash(e.message); }
     app().innerHTML = `
-      <h1>صور الفعاليات</h1>
+      <div class="dashnav">
+        <button data-sec="events" class="${sec === 'events' ? 'on' : ''}" type="button">الفعاليات</button>
+        <button data-sec="media" class="${sec === 'media' ? 'on' : ''}" type="button">الصور والفيديوهات</button>
+        <button data-sec="account" class="${sec === 'account' ? 'on' : ''}" type="button">الحساب</button>
+      </div>
+      <div id="c-events">
       <div class="card">
         <h2>فعالية جديدة</h2>
         <form id="nf">
@@ -94,6 +99,8 @@
         </form>
         <div class="msg" id="msg"></div>
       </div>
+      </div>
+      <div id="c-account" style="display:none">
       <div class="card">
         <h2>الحساب</h2>
         <small style="color:#8a8a8a;font-size:12.5px;display:block;margin-bottom:8px">الحساب دائم — ما في انتهاء صلاحية ولا إعادة ضبط تلقائية. إذا غيّرت كلمة المرور، بتنسكّر كل الجلسات القديمة وبتسجّل دخول من جديد.</small>
@@ -103,6 +110,8 @@
         <div class="row" style="margin-top:12px"><button class="btn" id="asave" type="button">حفظ بيانات الحساب</button></div>
         <div class="msg" id="am"></div>
       </div>
+      </div>
+      <div id="c-list">
       <h2 style="margin:18px 4px 10px;font-size:15px;color:#6f6f70">الفعاليات (${gs.length})</h2>
       ${gs.length ? gs.map(g => `
         <div class="gal">
@@ -122,7 +131,17 @@
             <button class="btn" data-open="${g.id}">تدقيق (${g.counts.pending})</button>
             <button class="btn gh" data-view="${esc(g.link)}">المعرض</button>
           </div>
-        </div>`).join('') : '<div class="empty">ما في فعاليات بعد. أنشئ وحدة من فوق.</div>'}`;
+        </div>`).join('') : '<div class="empty">ما في فعاليات بعد. أنشئ وحدة من فوق.</div>'}
+      </div>`;
+    const showSec = () => {
+      const e = $('#c-events'), a = $('#c-account'), l = $('#c-list');
+      if (e) e.style.display = sec === 'events' ? '' : 'none';
+      if (a) a.style.display = sec === 'account' ? '' : 'none';
+      if (l) l.style.display = sec === 'account' ? 'none' : '';
+      document.querySelectorAll('.dashnav button').forEach(b => b.classList.toggle('on', b.dataset.sec === sec));
+    };
+    document.querySelectorAll('.dashnav button').forEach(b => b.onclick = () => { sec = b.dataset.sec; showSec(); });
+    showSec();
     $('#asave').onclick = async () => {
       const m = $('#am'); const say = (t, k) => { m.className = 'msg on ' + k; m.textContent = t; };
       try {
@@ -228,7 +247,7 @@
     const rows = g.photos.filter(p => p.status === filter);
     const tabs = [['pending', 'معلّقة ' + g.counts.pending], ['approved', 'منشورة ' + g.counts.approved], ['rejected', 'مرفوضة ' + g.counts.rejected]];
     app().innerHTML = `
-      <button class="btn gh" id="back" type="button" style="margin-bottom:12px">→ كل الفعاليات</button>
+      <button class="btn gh" id="back" type="button" style="margin-bottom:12px">→ الصور والفيديوهات</button>
       <div class="card">
         <h1 style="margin:0 0 4px">${esc(g.title)}</h1>
         <small style="color:#6f6f70">${esc(g.date || '')} · ${g.status === 'closed' ? 'الرفع مقفول' : 'الرفع مفتوح'}</small>
@@ -266,7 +285,7 @@
             ${p.status === 'approved' ? `<button class="no" data-rj="${p.id}">إخفاء</button>` : ''}
           </div>
         </figure>`).join('')}</div>` : `<div class="empty">ما في صور ${filter === 'pending' ? 'بانتظار التدقيق' : filter === 'approved' ? 'منشورة' : 'مرفوضة'}.</div>`}`;
-    $('#back').onclick = () => list();
+    $('#back').onclick = () => { sec = 'media'; list(); };
     $('#cp').onclick = () => { const i = $('#lk'); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); flash('انتسخ الرابط', 'ok'); };
     $('#qrp').onclick = () => qrModal(cur);
     const manMsg = (t, k) => { const m = $('#manm'); m.className = 'msg on ' + k; m.textContent = t; };
