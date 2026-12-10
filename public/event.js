@@ -42,6 +42,7 @@
 
   function drawThumbs() {
     $('#thumbs').innerHTML = files.map((f, i) => `<div class="thumb"><img src="${f.preview}" alt=""><i data-i="${i}">×</i></div>`).join('');
+    const sel=$('#sel'); if(sel){ const ph=files.filter(f=>!f.video).length, vd=files.filter(f=>f.video).length; sel.innerHTML = files.length? `المختار: <b>${files.length}</b> ملف${ph?` · ${ph} صورة`:''}${vd?` · ${vd} مقطع`:''} · ${(files.reduce((a,f)=>a+(f.size||0),0)/1048576).toFixed(1)} ميجا` : ''; sel.classList.toggle('on', !!files.length); }
     $('#sendBtn').disabled = !files.length || busy;
   }
 
@@ -178,7 +179,7 @@
     busy = false; $('#pickBtn').disabled = false;
     if (done && !failed) {
       files.forEach(f => URL.revokeObjectURL(f.preview)); files = []; drawThumbs(); $('#ok').checked = false;
-      msg(`تم إرسال ${done} ${done === 1 ? 'صورة' : 'صور'}. بتنشر بالمعرض بعد موافقة مكتب الإعلام.`, 'ok');
+      msg(`تم إرسال ${done} ${done === 1 ? 'ملف' : 'ملفات'}. بتنشر بالمعرض بعد موافقة مكتب الإعلام.`, 'ok');
     } else if (done && failed) {
       msg(`تم إرسال ${done}، وفشلت ${failed}${lastErr ? ' — ' + lastErr : ''}.`, 'work');
     } else {
