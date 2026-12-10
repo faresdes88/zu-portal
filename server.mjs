@@ -212,7 +212,8 @@ async function api(req, res, url) {
   if (p === '/api/login' && m === 'POST') {
     if (limited(I, 'login', 8, 600000)) return send(res, 429, { error: 'محاولات كثيرة، حاول لاحقاً' });
     const b = await json(req); const r = b && db.prepare('SELECT * FROM users WHERE email=?').get(str(b.email, 100).toLowerCase());
-    if (!r || isHead(r.role) || !verify(String(b.password || ''), r.pass)) return send(res, 401, { error: 'بيانات الدخول غير صحيحة' });
+    if (!r || !verify(String(b.password || ''), r.pass)) return send(res, 401, { error: 'بيانات الدخول غير صحيحة' });
+    if (isHead(r.role)) return send(res, 403, { error: 'هذا حساب مكتب إعلام — ادخل من لوحة الهيئة /manage', redirect: '/manage' });
     const sid = crypto.randomBytes(24).toString('hex'); db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(sid, r.id, now());
     return send(res, 200, { ok: true }, { 'set-cookie': `sid=${sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=1209600${process.env.SECURE ? '; Secure' : ''}` });
   }

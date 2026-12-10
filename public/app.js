@@ -208,7 +208,7 @@ async function calendar() {
 let A = { tab: 'insights', tf: '' };
 function login(msg) {
   shell(`<h1>دخول الهيئة الطلابية</h1><form class="card" id="f" style="max-width:420px"><label>البريد</label><input name="email" type="email" dir="ltr" required><label>كلمة المرور</label><input name="password" type="password" dir="ltr" required><div id="m">${msg ? `<div class="msg err">${esc(msg)}</div>` : ''}</div><button class="btn" style="margin-top:12px">دخول</button></form>`, '#/admin');
-  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); admin(); } catch (er) { flash($('#m'), er.message); } };
+  $('#f').onsubmit = async e => { e.preventDefault(); try { await api('/api/login', { method: 'POST', body: Object.fromEntries(new FormData($('#f'))) }); await loadMeta(); admin(); } catch (er) { flash($('#m'), er.message); if (/لوحة الهيئة/.test(er.message)) $('#m').innerHTML += ' <a class="btn alt" style="display:inline-block;margin-top:8px" href="/manage">افتح لوحة الهيئة</a>'; } };
 }
 function headsLogin(msg) {
   if (meta.head) { location.hash = '#/office'; return officePage(); }
