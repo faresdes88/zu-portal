@@ -41,6 +41,7 @@ db.exec(`
 PRAGMA journal_mode=WAL;
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, full_name TEXT, email TEXT UNIQUE, role TEXT, pass TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS sessions(sid TEXT PRIMARY KEY, user_id INTEGER, created_at TEXT);
+CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, ticket_number TEXT UNIQUE, category TEXT, faculty TEXT, academic_year INTEGER, message TEXT, is_anonymous INTEGER DEFAULT 1, contact_info TEXT, status TEXT DEFAULT 'new', official_reply TEXT, is_public INTEGER DEFAULT 0, public_question TEXT, created_at TEXT, updated_at TEXT);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, title TEXT, description TEXT, organizer TEXT, faculty TEXT, location TEXT, start_time TEXT, end_time TEXT, registration_url TEXT, poster_url TEXT, status TEXT DEFAULT 'upcoming', created_by INTEGER);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
@@ -105,7 +106,11 @@ if (!db.prepare('SELECT 1 FROM users').get()) {
   t.run('ZU-2026-0003-DEMO','suggestion','كلية الهندسة المعلوماتية',3,'نقترح زيادة عدد مقاعد الدراسة في المكتبة وقت الامتحانات.','in_review',null,0,null,now(),now());
 }
 
-if (process.env.STAGING_SEED && db.prepare('SELECT COUNT(*) c FROM tickets').get().c < 10) {
+const seededOnce = () => (db.prepare("SELECT v FROM meta WHERE k='seeded'").get() || {}).v === '1';
+if (process.env.STAGING_SEED && !seededOnce()) {
+  const markSeeded = () => db.prepare("INSERT OR REPLACE INTO meta(k,v) VALUES('seeded','1')").run();
+  if (db.prepare('SELECT COUNT(*) c FROM tickets').get().c >= 10) { markSeeded(); }
+  else {
   const D = [
    ['complaint','كلية الحقوق',2,'الدكتور يتأخر عن المحاضرة نصف ساعة كل أسبوع وهذا يضيع وقتنا، نرجو معالجة الموضوع.',20,'resolved'],
    ['complaint','كلية الحقوق',2,'محاضرة القانون المدني تبدأ متأخرة دائماً والدكتور يتأخر كثيراً، مشكلة تتكرر كل أسبوع.',18,'in_review'],
@@ -130,6 +135,8 @@ if (process.env.STAGING_SEED && db.prepare('SELECT COUNT(*) c FROM tickets').get
   D.forEach((x, i) => { const c = new Date(Date.now() - x[4] * 864e5).toISOString(), done = x[5] === 'resolved' || x[5] === 'forwarded'; const up = new Date(Date.now() - (x[4] - 1 - (i % 3)) * 864e5).toISOString();
     ins.run(`ZU-2026-S${String(i + 1).padStart(3, '0')}-DEMO`, x[0], x[1], x[2], x[3], x[5], done ? 'تم استلام رسالتك وجرت معالجتها.' : null, c, done ? up : c); });
   for (const t of db.prepare('SELECT ticket_number FROM tickets WHERE priority IS NULL').all()) tagTicket(t.ticket_number);
+  markSeeded();
+  }
 }
 snapshot();
 const norm2 = s => String(s).replace(/[\u064B-\u065F]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[،,]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
