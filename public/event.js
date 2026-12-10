@@ -177,7 +177,7 @@
     busy = false; $('#pickBtn').disabled = false;
     if (done && !failed) {
       files.forEach(f => URL.revokeObjectURL(f.preview)); files = []; drawThumbs(); $('#ok').checked = false;
-      msg(`تم إرسال ${done} ${done === 1 ? 'ملف' : 'ملفات'}. بتنشر بالمعرض بعد موافقة مكتب الإعلام.`, 'ok');
+      msg(`تم إرسال ${done} ${done === 1 ? 'ملف' : 'ملفات'}. وصلت لمكتب الإعلام بنجاح.`, 'ok');
     } else if (done && failed) {
       msg(`تم إرسال ${done}، وفشلت ${failed}${lastErr ? ' — ' + lastErr : ''}.`, 'work', true);
     } else {
