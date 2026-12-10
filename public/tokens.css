@@ -8,7 +8,7 @@
   --zu-green:#0f7a3a; --zu-green-2:#0b6430; --zu-green-soft:rgba(15,122,58,.16);
   --zu-orange:#f37041; --zu-orange-soft:rgba(243,112,65,.12);
   --zu-red:#b3402f; --zu-ok:#0f8f3e;
-  --zu-font:"Cairo","Segoe UI",Tahoma,system-ui,sans-serif;
+  --zu-font:"Cairo",system-ui,sans-serif;
   --zu-fs-11:11px; --zu-fs-12:12.5px; --zu-fs-13:13.5px; --zu-fs-15:15px;
   --zu-fs-17:17px; --zu-fs-20:20px; --zu-fs-26:26px; --zu-fs-32:32px;
   --zu-lh-tight:1.3; --zu-lh:1.7;
@@ -18,7 +18,7 @@
   --zu-dur:160ms; --zu-ease:cubic-bezier(.2,.7,.3,1);
 }
 /* type */
-body{font-family:var(--zu-font)}
+body{font-family:var(--zu-font);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 h1{font-weight:800;line-height:var(--zu-lh-tight)}
 h2{font-weight:800;line-height:var(--zu-lh-tight)}
 /* buttons */
