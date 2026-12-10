@@ -94,7 +94,7 @@
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) { const ac = new AC(); const src = ac.createMediaElementSource(v); const dst = ac.createMediaStreamDestination(); src.connect(dst); tracks.push(...dst.stream.getAudioTracks()); }
       } catch {}
-      const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 4500000 });
+      const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 3000000 });
       const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
       const stopped = new Promise(r => { rec.onstop = r; });
       v.muted = true; v.playsInline = true; v.currentTime = 0;
