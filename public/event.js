@@ -32,10 +32,12 @@
   function render() {
     const g = $('#grid'), e = $('#gempty');
     const ph = (gallery && gallery.photos) || [];
-    $('#gcount').textContent = ph.length ? ph.length + ' صورة منشورة' : '';
+    $('#gcount').textContent = ph.length ? ph.length + ' منشور' : '';
     if (!ph.length) { g.innerHTML = ''; e.style.display = 'block'; return; }
     e.style.display = 'none';
-    g.innerHTML = ph.map(p => `<a href="${esc(p.url)}" data-full="${esc(p.url)}"><img loading="lazy" src="${esc(p.thumb)}" alt="صورة من الفعالية"></a>`).join('');
+    g.innerHTML = ph.map(p => p.kind === 'video'
+      ? `<div class="vcell"><video src="${esc(p.url)}" ${p.thumb ? `poster="${esc(p.thumb)}"` : ''} controls playsinline preload="none"></video></div>`
+      : `<a href="${esc(p.url)}" data-full="${esc(p.url)}"><img loading="lazy" src="${esc(p.thumb)}" alt="صورة من الفعالية"></a>`).join('');
   }
 
   function drawThumbs() {
@@ -55,13 +57,66 @@
     return await new Promise(r => c.toBlob(r, 'image/jpeg', q));
   }
 
+  function vidMeta(file) {
+    return new Promise(res => {
+      const v = document.createElement('video');
+      v.preload = 'metadata'; v.muted = true; v.playsInline = true;
+      v.onloadedmetadata = () => res({ dur: v.duration || 0, w: v.videoWidth, h: v.videoHeight, v });
+      v.onerror = () => res(null);
+      v.src = URL.createObjectURL(file);
+    });
+  }
+  async function posterOf(file) {
+    try {
+      const i = await vidMeta(file); if (!i || !i.v.videoWidth) return null;
+      const v = i.v; const t = Math.min(1, Math.max(0.1, (i.dur || 2) / 3));
+      await new Promise(r => { v.onseeked = r; v.currentTime = t; setTimeout(r, 1500); });
+      const sc = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+      return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.75));
+    } catch { return null; }
+  }
+  async function shrinkVideo(file, maxSec = 60, maxW = 1280) {
+    try {
+      if (!window.MediaRecorder) return null;
+      const i = await vidMeta(file); if (!i || !i.v.videoWidth) return null;
+      const v = i.v;
+      const mime = ['video/mp4;codecs=avc1.42E01E', 'video/webm;codecs=vp8', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+      if (!mime) return null;
+      const sc = Math.min(1, maxW / Math.max(v.videoWidth, v.videoHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+      const ctx = c.getContext('2d');
+      const tracks = c.captureStream(30).getVideoTracks();
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) { const ac = new AC(); const src = ac.createMediaElementSource(v); const dst = ac.createMediaStreamDestination(); src.connect(dst); tracks.push(...dst.stream.getAudioTracks()); }
+      } catch {}
+      const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 4500000 });
+      const chunks = []; rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      const stopped = new Promise(r => { rec.onstop = r; });
+      v.muted = true; v.playsInline = true; v.currentTime = 0;
+      rec.start(1000);
+      await v.play().catch(() => {});
+      const draw = () => { if (v.ended || v.paused) return; try { ctx.drawImage(v, 0, 0, c.width, c.height); } catch {} requestAnimationFrame(draw); };
+      draw();
+      await new Promise(r => { v.onended = r; setTimeout(r, (maxSec + 2) * 1000); });
+      try { v.pause(); rec.stop(); } catch {}
+      await stopped;
+      const out = new Blob(chunks, { type: mime.split(';')[0] });
+      return out.size ? out : null;
+    } catch { return null; }
+  }
+
   $('#pickBtn').onclick = () => $('#file').click();
   $('#file').onchange = e => {
     hide();
-    const add = [...e.target.files].filter(f => /^image\//.test(f.type));
+    const add = [...e.target.files].filter(f => /^(image|video)\//.test(f.type));
     e.target.value = '';
-    if (!add.length) return msg('الملفات المختارة مش صور.', 'err');
-    if (files.length + add.length > MAXFILES) return msg('الحد ' + MAXFILES + ' صور بالمرة الوحدة.', 'err');
+    if (!add.length) return msg('الملفات المختارة مش صور ولا مقاطع.', 'err');
+    if (files.length + add.length > MAXFILES) return msg('الحد ' + MAXFILES + ' ملفات بالمرة الوحدة.', 'err');
     for (const f of add) files.push({ file: f, preview: URL.createObjectURL(f) });
     drawThumbs();
   };
@@ -79,30 +134,55 @@
     if (!$('#ok').checked) return msg('لازم توافق على الجملة فوق قبل الإرسال.', 'err');
     if (!files.length) return msg('اختر صورة على الأقل.', 'err');
     busy = true; $('#sendBtn').disabled = true; $('#pickBtn').disabled = true;
-    let done = 0, failed = 0;
+    let done = 0, failed = 0, lastErr = '';
     for (let i = 0; i < files.length; i++) {
       msg(`عم نرفع الصورة ${i + 1} من ${files.length}…`, 'work');
       try {
-        const full = await shrink(files[i].file, 1600, 0.82);
-        if (!full) throw new Error('ما قدرنا نقرأ الصورة');
-        const r = await fetch(`/api/gal/e/${slug}/upload?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: full });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || 'فشل الرفع');
-        done++;
-        try {
-          const th = await shrink(files[i].file, 480, 0.7);
-          if (th) fetch(`/api/gal/e/${slug}/upload?pid=${j.id}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: th }).catch(() => {});
-        } catch {}
-      } catch (e) { failed++; console.log('upload failed', e.message); }
+        const f = files[i].file;
+        if (/^video\//.test(f.type)) {
+          const meta = await vidMeta(f);
+          if (!meta) throw new Error('ما قدرنا نقرأ المقطع');
+          if (meta.dur > 65) throw new Error('المقطع أطول من دقيقة');
+          let blob = f, ct = f.type || 'video/mp4';
+          if (f.size > 40e6) {
+            msg(`عم نضغط المقطع ${i + 1} من ${files.length}… (بياخد وقت قد طول المقطع)`, 'work');
+            const re = await shrinkVideo(f, 60, 1920);
+            if (!re || re.size > 40e6) throw new Error('المقطع كبير — صوّره بجودة أقل أو أقصر');
+            blob = re; ct = re.type || 'video/webm';
+          }
+          const r = await fetch(`/api/gal/e/${slug}/upload?name=${encodeURIComponent(name)}&dur=${(meta.dur || 0).toFixed(1)}`, { method: 'POST', headers: { 'content-type': ct }, body: blob });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || 'فشل الرفع');
+          done++;
+          const po = await posterOf(f);
+          if (po) fetch(`/api/gal/e/${slug}/upload?pid=${j.id}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: po }).catch(() => {});
+        } else {
+          let full = f, ct = f.type || 'image/jpeg';
+          if (f.size > 8e6) {
+            msg(`عم نضغط الصورة ${i + 1} من ${files.length}…`, 'work');
+            const c2 = await shrink(f, 2600, 0.9);
+            if (!c2 || c2.size > 8e6) throw new Error('الصورة أكبر من 8 ميجا');
+            full = c2; ct = 'image/jpeg';
+          }
+          const r = await fetch(`/api/gal/e/${slug}/upload?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': ct }, body: full });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok) throw new Error(j.error || 'فشل الرفع');
+          done++;
+          try {
+            const th = await shrink(f, 480, 0.7);
+            if (th) fetch(`/api/gal/e/${slug}/upload?pid=${j.id}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: th }).catch(() => {});
+          } catch {}
+        }
+      } catch (e) { failed++; lastErr = e.message; console.log('upload failed', e.message); }
     }
     busy = false; $('#pickBtn').disabled = false;
     if (done && !failed) {
       files.forEach(f => URL.revokeObjectURL(f.preview)); files = []; drawThumbs(); $('#ok').checked = false;
       msg(`تم إرسال ${done} ${done === 1 ? 'صورة' : 'صور'}. بتنشر بالمعرض بعد موافقة مكتب الإعلام.`, 'ok');
     } else if (done && failed) {
-      msg(`تم إرسال ${done}، وفشلت ${failed}. جرّب تعيد رفع الفاشلة.`, 'work');
+      msg(`تم إرسال ${done}، وفشلت ${failed}${lastErr ? ' — ' + lastErr : ''}.`, 'work');
     } else {
-      msg('ما انرفعت ولا صورة. جرّب مرة تانية أو جرّب صورة أصغر.', 'err');
+      msg(lastErr || 'ما انرفع ولا ملف. جرّب مرة تانية.', 'err');
       $('#sendBtn').disabled = false;
     }
   };

@@ -72,6 +72,8 @@
             <div style="margin-top:5px">
               <span class="pill p">${g.counts.pending} معلّقة</span>
               <span class="pill a">${g.counts.approved} منشورة</span>
+              ${g.counts.videos ? `<span class="pill">${g.counts.videos} فيديو</span>` : ''}
+              <span class="pill">${(g.counts.bytes / 1048576).toFixed(0)} م.ب</span>
               ${g.counts.rejected ? `<span class="pill r">${g.counts.rejected} مرفوضة</span>` : ''}
             </div>
             <div class="link"><div class="lk" id="lk${g.id}" dir="ltr">${esc(g.link)}</div><button class="btn gh" data-copy="${g.id}" type="button">نسخ</button></div>
@@ -114,12 +116,19 @@
           <button class="btn gh" id="tog">${g.status === 'closed' ? 'افتح الرفع' : 'اقفل الرفع'}</button>
           <button class="btn gh" id="open">افتح المعرض</button>
         </div>
+        <div class="row" style="margin-top:8px">
+          <a class="btn gh" id="arch" href="/api/gal/admin/galleries/${g.id}/archive" style="text-align:center;text-decoration:none;display:block">تنزيل أرشيف الفعالية (ZIP)</a>
+          <button class="btn gh" id="clr">تفريغ المكان بعد الأرشيف</button>
+        </div>
+        <small style="color:#6f6f70;display:block;margin-top:7px">${g.counts.videos} فيديو · ${g.counts.bytes ? (g.counts.bytes / 1048576).toFixed(0) + ' م.ب' : '0 م.ب'}${g.counts.archived ? ` · ${g.counts.archived} مؤرشف` : ''}</small>
         <div class="msg" id="msg"></div>
       </div>
       <div class="tabs">${tabs.map(([k, l]) => `<button data-f="${k}" class="${filter === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       ${rows.length ? `<div class="ph">${rows.map(p => `
         <figure>
-          <img src="${esc(p.thumb)}" data-full="${esc(p.url)}" alt="">
+          ${p.kind === 'video'
+            ? `<video src="${esc(p.url)}" ${p.thumb ? `poster="${esc(p.thumb)}"` : ''} controls playsinline preload="none" style="width:100%;aspect-ratio:1;object-fit:cover;background:#000"></video>`
+            : `<img src="${esc(p.thumb)}" data-full="${esc(p.url)}" alt="">`}
           <figcaption>${esc(p.name)} · ${when(p.at)}</figcaption>
           <div class="acts">
             ${p.status !== 'approved' ? `<button class="ok" data-ap="${p.id}">موافقة</button>` : ''}
@@ -130,6 +139,10 @@
     $('#back').onclick = () => list();
     $('#cp').onclick = () => { const i = $('#lk'); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); flash('انتسخ الرابط', 'ok'); };
     $('#open').onclick = () => window.open(g.link, '_blank');
+    $('#clr').onclick = async () => {
+      if (!confirm('بعد ما تنزّل الأرشيف: بنمسح كل الصور والمقاطع من المساحة وبيفضى المعرض. متأكد؟')) return;
+      try { await api('/admin/galleries/' + id + '/clear', { method: 'POST' }); detail(id); flash('تفضّى المكان', 'ok'); } catch (e) { flash(e.message); }
+    };
     $('#tog').onclick = async () => { try { await api('/admin/galleries/' + id, { method: 'PATCH', body: { status: g.status === 'closed' ? 'open' : 'closed' } }); detail(id); } catch (e) { flash(e.message); } };
     app().onclick = async e => {
       const img = e.target.closest('img[data-full]');

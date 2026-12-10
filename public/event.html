@@ -42,7 +42,8 @@ input[type=text]:focus{outline:none;border-color:var(--g)}
 .msg.ok{background:#eaf7ef;color:#0b6430;border:1px solid #bfe3cc}
 .msg.work{background:#fff7ee;color:#8a4a12;border:1px solid #f5dcc2}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
-.grid a{display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#f2f2f2}
+.grid a,.grid .vcell{display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#0d0d0d}
+.grid .vcell video{width:100%;height:100%;object-fit:cover;display:block}
 .grid img{width:100%;height:100%;object-fit:cover;display:block}
 .empty{color:var(--mu);font-size:14px;text-align:center;padding:22px 10px;border:1px dashed var(--bd);border-radius:14px;margin-top:10px}
 .lb{position:fixed;inset:0;background:rgba(10,10,10,.94);display:none;place-items:center;z-index:50;padding:10px}
@@ -60,14 +61,14 @@ footer{text-align:center;color:var(--mu);font-size:12px;margin-top:22px;border-t
 
   <div class="card" id="upCard">
     <h2>شارك صورك من الفعالية</h2>
-    <p class="hint">صورة أو أكتر، بلا تسجيل وبلا تطبيق.</p>
+    <p class="hint">صورة أو أكتر، أو مقطع لحد دقيقة — بلا تسجيل وبلا تطبيق.</p>
     <label class="fl" for="nm">اسمك</label>
     <input type="text" id="nm" placeholder="مثال: محمد الحلبي" autocomplete="name" maxlength="40">
     <div class="pick">
       <button class="btn gh" id="pickBtn" type="button">اختر صور</button>
       <button class="btn g" id="sendBtn" type="button" disabled>أرسل الصور</button>
     </div>
-    <input type="file" id="file" accept="image/*" multiple hidden>
+    <input type="file" id="file" accept="image/*,video/*" multiple hidden>
     <div class="thumbs" id="thumbs"></div>
     <label class="consent"><input type="checkbox" id="ok"><span>بضغطك «أرسل الصور» بتأكد إنك صوّرت الصور بنفسك وبإذن الأشخاص اللي فيها، وإنك موافق تنشر بالمعرض بعد موافقة مكتب الإعلام.</span></label>
     <div class="msg" id="msg"></div>

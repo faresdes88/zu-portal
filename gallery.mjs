@@ -6,7 +6,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const BUCKET = process.env.GAL_BUCKET || 'zu-event-photos';
-const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_BYTES = 8 * 1024 * 1024;
+const MAX_VIDEO = 45 * 1024 * 1024;
+const MAX_VIDEOS = 20;
 const MAX_PER_GALLERY = 400;
 
 export function makeGallery(X) {
@@ -64,7 +66,9 @@ export function makeGallery(X) {
 
   db.exec(`
   CREATE TABLE IF NOT EXISTS galleries(id INTEGER PRIMARY KEY, slug TEXT UNIQUE, title TEXT, subtitle TEXT, event_date TEXT, status TEXT DEFAULT 'open', created_by TEXT, created_at TEXT);
-  CREATE TABLE IF NOT EXISTS gallery_photos(id INTEGER PRIMARY KEY, gallery_id INTEGER, name TEXT, mime TEXT, size INTEGER, status TEXT DEFAULT 'pending', key TEXT, thumb_key TEXT, ip TEXT, created_at TEXT, reviewed_at TEXT, reviewed_by TEXT);`);
+  CREATE TABLE IF NOT EXISTS gallery_photos(id INTEGER PRIMARY KEY, gallery_id INTEGER, name TEXT, mime TEXT, size INTEGER, status TEXT DEFAULT 'pending', key TEXT, thumb_key TEXT, ip TEXT, created_at TEXT, reviewed_at TEXT, reviewed_by TEXT);
+  CREATE TABLE IF NOT EXISTS flags(k TEXT PRIMARY KEY);`);
+  for (const [c, d] of [['kind', "TEXT DEFAULT 'photo'"], ['dur', 'REAL']]) { try { db.exec('ALTER TABLE gallery_photos ADD COLUMN ' + c + ' ' + d); } catch {} }
 
   // ---- storage ----
   let bucketState = null;
@@ -106,6 +110,8 @@ export function makeGallery(X) {
     if (local) { for (const k of ks) fs.rmSync(path.join(PHOTOS, k.replace(/\//g, '__')), { force: true }); return; }
     try { await fetch(SB + '/storage/v1/object/' + BUCKET, { method: 'DELETE', headers: { ...sh, 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: ks }), signal: AbortSignal.timeout(10000) }); } catch {}
   }
+  const sniffVid = b => (b.length > 12 && b.slice(4, 8).toString() === 'ftyp') ? 'video/mp4'
+    : (b[0] === 0x1A && b[1] === 0x45 && b[2] === 0xDF && b[3] === 0xA3) ? 'video/webm' : null;
   const sniff = b => (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) ? 'image/jpeg'
     : (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) ? 'image/png'
     : (b.slice(0, 4).toString() === 'RIFF' && b.slice(8, 12).toString() === 'WEBP') ? 'image/webp' : null;
@@ -123,10 +129,12 @@ export function makeGallery(X) {
   const gById = id => db.prepare('SELECT * FROM galleries WHERE id=?').get(+id);
   const gBySlug = s => db.prepare('SELECT * FROM galleries WHERE slug=?').get(String(s || ''));
   const counts = gid => {
-    const r = db.prepare("SELECT status, COUNT(*) c FROM gallery_photos WHERE gallery_id=? GROUP BY status").all(gid);
-    const o = { pending: 0, approved: 0, rejected: 0 }; for (const x of r) o[x.status] = x.c; return o;
+    const r = db.prepare("SELECT status, kind, COUNT(*) c, COALESCE(SUM(size),0) b FROM gallery_photos WHERE gallery_id=? AND status!='archived' GROUP BY status, kind").all(gid);
+    const o = { pending: 0, approved: 0, rejected: 0, archived: 0, videos: 0, bytes: 0 };
+    for (const x of r) { o[x.status] = (o[x.status] || 0) + x.c; if (x.kind === 'video') o.videos += x.c; o.bytes += x.b; }
+    return o;
   };
-  const photoOut = p => ({ id: p.id, url: pubUrl(p.key), thumb: p.thumb_key ? pubUrl(p.thumb_key) : pubUrl(p.key), at: p.created_at });
+  const photoOut = p => ({ id: p.id, url: pubUrl(p.key), thumb: p.thumb_key ? pubUrl(p.thumb_key) : (p.kind === 'video' ? null : pubUrl(p.key)), kind: p.kind || 'photo', dur: p.dur || null, at: p.created_at });
   const baseUrl = req => 'https://' + (req.headers['x-forwarded-host'] || req.headers.host || '') + '/e/';
   function adminOf(req) {
     const h = headUser(req);
@@ -151,7 +159,7 @@ export function makeGallery(X) {
     let mm;
     if ((mm = /^\/e\/([A-Za-z0-9_-]{2,40})$/.exec(p)) && m === 'GET') {
       const g = gBySlug(mm[1]); if (!g) return send(res, 404, { error: 'الرابط غير صحيح' });
-      const rows = db.prepare("SELECT id,key,thumb_key,created_at FROM gallery_photos WHERE gallery_id=? AND status='approved' ORDER BY id").all(g.id);
+      const rows = db.prepare("SELECT id,key,thumb_key,kind,dur,created_at FROM gallery_photos WHERE gallery_id=? AND status='approved' ORDER BY id").all(g.id);
       return send(res, 200, { title: g.title, subtitle: g.subtitle || '', date: g.event_date || '', open: g.status === 'open', logo: brand(), photos: rows.map(photoOut), counts: { approved: rows.length } });
     }
     if ((mm = /^\/e\/([A-Za-z0-9_-]{2,40})\/upload$/.exec(p)) && m === 'POST') {
@@ -159,11 +167,13 @@ export function makeGallery(X) {
       const g = gBySlug(mm[1]); if (!g) return send(res, 404, { error: 'الرابط غير صحيح' });
       if (g.status !== 'open') return send(res, 400, { error: 'الرفع مقفول لهذه الفعالية' });
       const ct = (req.headers['content-type'] || '').split(';')[0].trim();
-      if (!/^image\/(jpeg|png|webp)$/.test(ct)) return send(res, 400, { error: 'صور JPG أو PNG أو WebP فقط' });
+      const isVid = /^video\//.test(ct);
+      if (!isVid && !/^image\/(jpeg|png|webp)$/.test(ct)) return send(res, 400, { error: 'صور أو مقاطع فيديو فقط' });
       const thumbFor = url.searchParams.get('pid');
-      const buf = await readBody(req, MAX_BYTES + 1024).catch(() => null);
-      if (!buf) return send(res, 413, { error: 'الصورة أكبر من 4 ميجا' });
-      const real = sniff(buf); if (!real) return send(res, 400, { error: 'الملف مش صورة صحيحة' });
+      const buf = await readBody(req, isVid ? MAX_VIDEO + 1024 : MAX_BYTES + 1024).catch(() => null);
+      if (!buf) return send(res, 413, { error: isVid ? 'المقطع أكبر من 45 ميجا' : 'الصورة أكبر من 8 ميجا' });
+      const real = isVid ? sniffVid(buf) : sniff(buf);
+      if (!real) return send(res, 400, { error: isVid ? 'صيغة الفيديو غير مدعومة (MP4 أو WebM)' : 'الملف مش صورة صحيحة' });
       if (thumbFor) {
         const ph = db.prepare('SELECT * FROM gallery_photos WHERE id=? AND gallery_id=?').get(+thumbFor, g.id);
         if (!ph) return send(res, 404, { error: 'غير موجودة' });
@@ -176,8 +186,15 @@ export function makeGallery(X) {
       if (name.length < 2) return send(res, 400, { error: 'اكتب اسمك' });
       const total = db.prepare('SELECT COUNT(*) c FROM gallery_photos WHERE gallery_id=?').get(g.id).c;
       if (total >= MAX_PER_GALLERY) return send(res, 400, { error: 'المعرض وصل الحد الأقصى' });
-      const r = db.prepare('INSERT INTO gallery_photos(gallery_id,name,mime,size,status,ip,created_at) VALUES(?,?,?,?,?,?,?)').run(g.id, name, real, buf.length, 'pending', I, now());
-      const id = +r.lastInsertRowid, key = g.slug + '/' + id + (real === 'image/png' ? '.png' : '.jpg');
+      if (isVid) {
+        const vids = db.prepare("SELECT COUNT(*) c FROM gallery_photos WHERE gallery_id=? AND kind='video' AND status!='rejected'").get(g.id).c;
+        if (vids >= MAX_VIDEOS) return send(res, 400, { error: 'وصلت الفعالية الحد الأقصى (' + MAX_VIDEOS + ' مقطع)' });
+      }
+      const dur = isVid ? Math.max(0, Math.min(600, parseFloat(url.searchParams.get('dur') || '0') || 0)) : null;
+      const r = db.prepare('INSERT INTO gallery_photos(gallery_id,name,mime,size,status,ip,created_at,kind,dur) VALUES(?,?,?,?,?,?,?,?,?)').run(g.id, name, real, buf.length, 'pending', I, now(), isVid ? 'video' : 'photo', dur);
+      const id = +r.lastInsertRowid;
+      const ext = real === 'image/png' ? '.png' : real === 'image/webp' ? '.webp' : real === 'video/webm' ? '.webm' : isVid ? '.mp4' : '.jpg';
+      const key = g.slug + '/' + id + ext;
       if (!(await put(key, buf, real))) { db.prepare('DELETE FROM gallery_photos WHERE id=?').run(id); return send(res, 502, { error: 'تعذر حفظ الصورة، جرّب مرة تانية' }); }
       db.prepare('UPDATE gallery_photos SET key=? WHERE id=?').run(key, id); snapshot();
       return send(res, 200, { ok: true, id });
@@ -256,7 +273,76 @@ export function makeGallery(X) {
         db.prepare('DELETE FROM gallery_photos WHERE id=?').run(ph.id); snapshot(); return send(res, 200, { ok: true });
       }
     }
+    if ((mm = /^\/admin\/galleries\/(\d+)\/archive$/.exec(p)) && m === 'GET') {
+      const g = gById(mm[1]); if (!g) return send(res, 404, { error: 'غير موجود' });
+      return await sendArchive(res, g);
+    }
+    if ((mm = /^\/admin\/galleries\/(\d+)\/clear$/.exec(p)) && m === 'POST') {
+      const g = gById(mm[1]); if (!g) return send(res, 404, { error: 'غير موجود' });
+      const rows = db.prepare("SELECT id,key,thumb_key FROM gallery_photos WHERE gallery_id=? AND status!='archived'").all(g.id);
+      await del(rows.flatMap(r => [r.key, r.thumb_key]));
+      db.prepare("UPDATE gallery_photos SET status='archived', key=NULL, thumb_key=NULL WHERE gallery_id=?").run(g.id);
+      snapshot();
+      return send(res, 200, { ok: true, archived: rows.length });
+    }
     return send(res, 404, { error: 'غير موجود' });
+  }
+
+  // ---- zip archive of one gallery ----
+  const crcTable = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+  const crc32 = b => { let c = -1; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+  async function bytesOf(key) {
+    if (local) { const f = path.join(PHOTOS, key.replace(/\//g, '__')); return fs.existsSync(f) ? fs.readFileSync(f) : null; }
+    try { const r = await fetch(pubUrl(key), { signal: AbortSignal.timeout(60000) }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; } catch { return null; }
+  }
+  const safeName = s => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 40) || 'ملف';
+  async function sendArchive(res, g) {
+    const rows = db.prepare("SELECT * FROM gallery_photos WHERE gallery_id=? AND status!='archived' AND key IS NOT NULL ORDER BY id").all(g.id);
+    const files = [];
+    const man = ['أرشيف فعالية: ' + g.title, 'الرابط: /e/' + g.slug, 'تاريخ الأرشيف: ' + new Date().toISOString().slice(0, 16).replace('T', ' '), ''];
+    for (const r of rows) {
+      const ext = path.extname(r.key || '') || (r.kind === 'video' ? '.mp4' : '.jpg');
+      const nm = safeName(r.name) + '-' + r.id + ext;
+      files.push({ name: nm, key: r.key });
+      man.push([r.id, r.kind === 'video' ? 'فيديو' : 'صورة', r.status === 'approved' ? 'منشور' : r.status === 'pending' ? 'معلّق' : 'مرفوض', r.name, Math.round((r.size || 0) / 1024) + ' كيلو', nm].join(' | '));
+    }
+    const manBuf = Buffer.from('\ufeff' + man.join('\r\n'), 'utf8');
+    const all = [{ name: 'بيانات-الفعالية.txt', buf: manBuf }, ...files];
+    res.writeHead(200, {
+      'content-type': 'application/zip',
+      'content-disposition': 'attachment; filename="' + encodeURIComponent(g.slug) + '.zip"; filename*=UTF-8\'\'' + encodeURIComponent(g.slug) + '.zip',
+      'cache-control': 'no-store'
+    });
+    let off = 0; const central = [];
+    const dt = new Date(), dtime = ((dt.getHours() << 11) | (dt.getMinutes() << 5) | (dt.getSeconds() >> 1)) & 0xFFFF, ddate = (((dt.getFullYear() - 1980) << 9) | ((dt.getMonth() + 1) << 5) | dt.getDate()) & 0xFFFF;
+    for (const f of all) {
+      const data = f.buf || (await bytesOf(f.key));
+      if (!data) continue;
+      const nameBuf = Buffer.from(f.name, 'utf8'), crc = crc32(data);
+      const lh = Buffer.alloc(30);
+      lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(0, 8);
+      lh.writeUInt16LE(dtime, 10); lh.writeUInt16LE(ddate, 12); lh.writeUInt32LE(crc, 14);
+      lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nameBuf.length, 26); lh.writeUInt16LE(0, 28);
+      res.write(lh); res.write(nameBuf); res.write(data);
+      central.push({ nameBuf, crc, size: data.length, off });
+      off += 30 + nameBuf.length + data.length;
+    }
+    const cdStart = off; let cdSize = 0;
+    for (const c of central) {
+      const ch = Buffer.alloc(46);
+      ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(0, 10);
+      ch.writeUInt16LE(dtime, 12); ch.writeUInt16LE(ddate, 14); ch.writeUInt32LE(c.crc, 16);
+      ch.writeUInt32LE(c.size, 20); ch.writeUInt32LE(c.size, 24); ch.writeUInt16LE(c.nameBuf.length, 28);
+      ch.writeUInt16LE(0, 30); ch.writeUInt16LE(0, 32); ch.writeUInt16LE(0, 34); ch.writeUInt16LE(0, 36);
+      ch.writeUInt32LE(0, 38); ch.writeUInt32LE(c.off, 42);
+      res.write(ch); res.write(c.nameBuf);
+      cdSize += 46 + c.nameBuf.length;
+    }
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0); eocd.writeUInt16LE(0, 4); eocd.writeUInt16LE(0, 6);
+    eocd.writeUInt16LE(central.length, 8); eocd.writeUInt16LE(central.length, 10);
+    eocd.writeUInt32LE(cdSize, 12); eocd.writeUInt32LE(cdStart, 16); eocd.writeUInt16LE(0, 20);
+    res.end(eocd);
   }
 
   return { api, ensureBucket, bucket: BUCKET };
