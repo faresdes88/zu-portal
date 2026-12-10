@@ -13,7 +13,52 @@ export function makeGallery(X) {
   const { db, send, json, str, readBody, now, snapshot, headUser, user, brand, verify, DATA } = X;
   const SB = process.env.SUPABASE_URL, SBK = process.env.SUPABASE_KEY;
   const sh = { apikey: SBK, ...(SBK && !SBK.startsWith('sb_') ? { authorization: 'Bearer ' + SBK } : {}) };
-  const local = !(SB && SBK);
+  const B2K = process.env.B2_KEY_ID, B2S = process.env.B2_APP_KEY, B2B = process.env.B2_BUCKET || 'zu-event-photos';
+  const b2on = !!(B2K && B2S);
+  const local = !(SB && SBK) && !b2on;
+  let b2 = null; // {token, apiUrl, dl, bucketId, bucketName, exp}
+  async function b2auth() {
+    if (b2 && Date.now() < b2.exp) return b2;
+    const r = await fetch('https://api.backblazeb2.com/b2api/v3/b2_authorize_account', {
+      headers: { authorization: 'Basic ' + Buffer.from(B2K + ':' + B2S).toString('base64') },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!r.ok) throw new Error('b2 auth ' + r.status);
+    const j = await r.json(), st = j.apiInfo?.storageApi || {}, al = st.allowed || {};
+    b2 = { token: j.authorizationToken, apiUrl: st.apiUrl, dl: st.downloadUrl, bucketId: al.bucketId, bucketName: al.bucketName || B2B, exp: Date.now() + 20 * 3600e3 };
+    return b2;
+  }
+  async function b2put(key, buf, mime) {
+    try {
+      const a = await b2auth();
+      const ur = await fetch(a.apiUrl + '/b2api/v3/b2_get_upload_url?bucketId=' + encodeURIComponent(a.bucketId), { headers: { authorization: a.token }, signal: AbortSignal.timeout(15000) });
+      if (!ur.ok) { console.log('[gallery] b2 upload url ' + ur.status); return false; }
+      const u = await ur.json();
+      const sha1 = crypto.createHash('sha1').update(buf).digest('hex');
+      const r = await fetch(u.uploadUrl, {
+        method: 'POST',
+        headers: { authorization: u.authorizationToken, 'x-bz-file-name': encodeURIComponent(key), 'x-bz-content-sha1': sha1, 'content-type': mime },
+        body: buf, signal: AbortSignal.timeout(30000)
+      });
+      if (!r.ok) { console.log('[gallery] b2 put ' + r.status + ' ' + (await r.text()).slice(0, 160)); return false; }
+      return true;
+    } catch (e) { console.log('[gallery] b2 put ' + e.message); return false; }
+  }
+  async function b2del(keys) {
+    try {
+      const a = await b2auth();
+      for (const k of keys) {
+        const lr = await fetch(a.apiUrl + '/b2api/v3/b2_list_file_names?bucketId=' + encodeURIComponent(a.bucketId) + '&prefix=' + encodeURIComponent(k) + '&maxFileCount=10', { headers: { authorization: a.token }, signal: AbortSignal.timeout(15000) });
+        if (!lr.ok) continue;
+        const lj = await lr.json();
+        for (const f of (lj.files || [])) {
+          if (f.fileName !== k) continue;
+          await fetch(a.apiUrl + '/b2api/v3/b2_delete_file_version', { method: 'POST', headers: { authorization: a.token, 'content-type': 'application/json' }, body: JSON.stringify({ fileName: f.fileName, fileId: f.fileId }), signal: AbortSignal.timeout(15000) });
+        }
+      }
+    } catch (e) { console.log('[gallery] b2 del ' + e.message); }
+  }
+
   const PHOTOS = path.join(DATA, 'photos');
   fs.mkdirSync(PHOTOS, { recursive: true });
 
@@ -24,6 +69,7 @@ export function makeGallery(X) {
   // ---- storage ----
   let bucketState = null;
   async function ensureBucket() {
+    if (b2on) { try { await b2auth(); return true; } catch (e) { console.log('[gallery] b2 ' + e.message); return 'b2 ' + e.message; } }
     if (local) return true;
     if (bucketState === true) return true;
     try {
@@ -37,8 +83,11 @@ export function makeGallery(X) {
       bucketState = 'bucket ' + r.status + ' ' + t; console.log('[gallery] ' + bucketState); return bucketState;
     } catch (e) { bucketState = 'bucket ' + e.message; console.log('[gallery] ' + bucketState); return bucketState; }
   }
-  const pubUrl = key => local ? '/api/gal/f/' + key : SB + '/storage/v1/object/public/' + BUCKET + '/' + key;
+  const pubUrl = key => local ? '/api/gal/f/' + key
+    : b2on ? (b2 && b2.dl ? b2.dl + '/file/' + encodeURIComponent(b2.bucketName) + '/' + key : 'https://f000.backblazeb2.com/file/' + encodeURIComponent(B2B) + '/' + key)
+    : SB + '/storage/v1/object/public/' + BUCKET + '/' + key;
   async function put(key, buf, mime) {
+    if (b2on) return b2put(key, buf, mime);
     if (local) { fs.writeFileSync(path.join(PHOTOS, key.replace(/\//g, '__')), buf); return true; }
     if ((await ensureBucket()) !== true) return false;
     try {
@@ -53,6 +102,7 @@ export function makeGallery(X) {
   async function del(keys) {
     const ks = keys.filter(Boolean);
     if (!ks.length) return;
+    if (b2on) return b2del(ks);
     if (local) { for (const k of ks) fs.rmSync(path.join(PHOTOS, k.replace(/\//g, '__')), { force: true }); return; }
     try { await fetch(SB + '/storage/v1/object/' + BUCKET, { method: 'DELETE', headers: { ...sh, 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: ks }), signal: AbortSignal.timeout(10000) }); } catch {}
   }
@@ -158,7 +208,7 @@ export function makeGallery(X) {
     if (!p.startsWith('/admin/')) return send(res, 404, { error: 'غير موجود' });
     const A = adminOf(req);
     if (!A) return send(res, 401, { error: 'يلزم تسجيل الدخول' });
-    if (p === '/admin/me') return send(res, 200, { name: A.name, kind: A.kind, storage: local ? 'local' : (bucketState === true ? 'ok' : bucketState || 'unknown') });
+    if (p === '/admin/me') return send(res, 200, { name: A.name, kind: A.kind, storage: b2on ? (b2 ? 'b2:' + (b2.bucketName || '') : 'b2:pending') : local ? 'local' : (bucketState === true ? 'ok' : bucketState || 'unknown') });
     if (p === '/admin/galleries' && m === 'GET') {
       const rows = db.prepare('SELECT * FROM galleries ORDER BY id DESC').all();
       return send(res, 200, rows.map(g => ({ id: g.id, slug: g.slug, title: g.title, subtitle: g.subtitle, date: g.event_date, status: g.status, created_at: g.created_at, link: baseUrl(req) + g.slug, counts: counts(g.id) })));
