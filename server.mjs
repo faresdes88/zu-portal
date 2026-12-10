@@ -481,7 +481,8 @@ http.createServer(async (req, res) => {
     let base = PUB; if (f.startsWith('/uploads/')) { base = path.join(DATA); }
     const full = path.normalize(path.join(base, f));
     if (!full.startsWith(base) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { const idx = fs.readFileSync(path.join(PUB, 'index.html')); res.writeHead(200, { 'content-type': mime['.html'] }); return res.end(idx); }
-    res.writeHead(200, { 'content-type': mime[path.extname(full)] || 'application/octet-stream', 'cache-control': f === '/sw.js' ? 'no-cache' : 'public, max-age=300' });
+    const noCache = f.endsWith('.js') || f === '/sw.js';
+    res.writeHead(200, { 'content-type': mime[path.extname(full)] || 'application/octet-stream', 'cache-control': noCache ? 'no-cache' : 'public, max-age=300' });
     fs.createReadStream(full).pipe(res);
   } catch (e) { console.error(e); if (!res.headersSent) send(res, 500, { error: 'خطأ في الخادم' }); }
 }).listen(PORT, () => console.log('ZU portal on', PORT));
