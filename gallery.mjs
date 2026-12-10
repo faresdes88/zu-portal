@@ -236,10 +236,27 @@ export function makeGallery(X) {
       const rows = db.prepare("SELECT * FROM galleries WHERE status='open' ORDER BY COALESCE(event_date,'') DESC, id DESC").all();
       return send(res, 200, rows.map(g => { const c = counts(g.id); return { slug: g.slug, title: g.title, subtitle: g.subtitle || '', date: g.event_date || '', approved: c.approved, videos: c.videos, link: baseUrl(req) + g.slug }; }));
     }
+    if (p === '/admin/account' && m === 'POST') {
+      const b = (await json(req)) || {};
+      const u = A.u;
+      if (!u) return send(res, 400, { error: 'ما في حساب' });
+      if (!verify(String(b.current_password || ''), u.pass)) return send(res, 400, { error: 'كلمة المرور الحالية غير صحيحة' });
+      const email = b.email !== undefined ? str(b.email, 100).toLowerCase() : u.email;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email)) return send(res, 400, { error: 'البريد الإلكتروني غير صحيح' });
+      if (email !== u.email && db.prepare('SELECT 1 FROM users WHERE email=? AND id!=?').get(email, u.id)) return send(res, 400, { error: 'هذا البريد مستخدم لحساب تاني' });
+      const np = b.new_password ? String(b.new_password) : '';
+      if (np && np.length < 8) return send(res, 400, { error: 'كلمة المرور الجديدة لازم 8 أحرف على الأقل' });
+      const salt = crypto.randomBytes(16).toString('hex');
+      const npHash = np ? salt + ':' + crypto.scryptSync(np, salt, 32).toString('hex') : u.pass;
+      db.prepare('UPDATE users SET email=?, pass=? WHERE id=?').run(email, npHash, u.id);
+      db.prepare('DELETE FROM sessions WHERE user_id=?').run(u.id);
+      snapshot();
+      return send(res, 200, { ok: true, relogin: true, email });
+    }
     if (!p.startsWith('/admin/')) return send(res, 404, { error: 'غير موجود' });
     const A = adminOf(req);
     if (!A) return send(res, 401, { error: 'يلزم تسجيل الدخول' });
-    if (p === '/admin/me') return send(res, 200, { name: A.name, kind: A.kind, storage: b2on ? (b2 ? 'b2:' + (b2.bucketName || '') : 'b2:pending') : local ? 'local' : (bucketState === true ? 'ok' : bucketState || 'unknown') });
+    if (p === '/admin/me') return send(res, 200, { name: A.name, email: (A.u && A.u.email) || '', kind: A.kind, storage: b2on ? (b2 ? 'b2:' + (b2.bucketName || '') : 'b2:pending') : local ? 'local' : (bucketState === true ? 'ok' : bucketState || 'unknown') });
     if (p === '/admin/galleries' && m === 'GET') {
       const rows = db.prepare('SELECT * FROM galleries ORDER BY id DESC').all();
       return send(res, 200, rows.map(g => ({ id: g.id, slug: g.slug, title: g.title, subtitle: g.subtitle, date: g.event_date, status: g.status, created_at: g.created_at, link: baseUrl(req) + g.slug, counts: counts(g.id) })));

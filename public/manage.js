@@ -94,6 +94,15 @@
         </form>
         <div class="msg" id="msg"></div>
       </div>
+      <div class="card">
+        <h2>الحساب</h2>
+        <small style="color:#8a8a8a;font-size:12.5px;display:block;margin-bottom:8px">الحساب دائم — ما في انتهاء صلاحية ولا إعادة ضبط تلقائية. إذا غيّرت كلمة المرور، بتنسكّر كل الجلسات القديمة وبتسجّل دخول من جديد.</small>
+        <label class="fl" for="ae">البريد الإلكتروني</label><input id="ae" dir="ltr" value="${esc(me.email || '')}">
+        <label class="fl" for="ap">كلمة المرور الحالية</label><input id="ap" type="password" dir="ltr" autocomplete="current-password">
+        <label class="fl" for="an">كلمة مرور جديدة (اختياري، 8 أحرف على الأقل)</label><input id="an" type="password" dir="ltr" autocomplete="new-password">
+        <div class="row" style="margin-top:12px"><button class="btn" id="asave" type="button">حفظ بيانات الحساب</button></div>
+        <div class="msg" id="am"></div>
+      </div>
       <h2 style="margin:18px 4px 10px;font-size:15px;color:#6f6f70">الفعاليات (${gs.length})</h2>
       ${gs.length ? gs.map(g => `
         <div class="gal">
@@ -114,6 +123,14 @@
             <button class="btn gh" data-view="${esc(g.link)}">المعرض</button>
           </div>
         </div>`).join('') : '<div class="empty">ما في فعاليات بعد. أنشئ وحدة من فوق.</div>'}`;
+    $('#asave').onclick = async () => {
+      const m = $('#am'); const say = (t, k) => { m.className = 'msg on ' + k; m.textContent = t; };
+      try {
+        const r = await api('/admin/account', { method: 'POST', body: { email: $('#ae').value, current_password: $('#ap').value, new_password: $('#an').value } });
+        say('انحفظ. بتحتاج تسجّل دخول من جديد.', 'ok');
+        setTimeout(() => location.reload(), 1500);
+      } catch (e) { say(e.message, 'err'); }
+    };
     $('#nf').onsubmit = async e => {
       e.preventDefault();
       try {
