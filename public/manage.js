@@ -73,18 +73,16 @@
     $('#go').onclick = () => { view = 'detail'; cur = g.id; detail(g.id); };
   }
 
-  async function list() {
-    view = 'list'; cur = null;
-    let gs = [];
-    try { gs = await api('/admin/galleries'); } catch (e) { return flash(e.message); }
-    app().innerHTML = `
-      <div class="dashnav">
-        <button data-sec="events" class="${sec === 'events' ? 'on' : ''}" type="button">الفعاليات</button>
-        <button data-sec="media" class="${sec === 'media' ? 'on' : ''}" type="button">الصور والفيديوهات</button>
-        <button data-sec="account" class="${sec === 'account' ? 'on' : ''}" type="button">الحساب</button>
-      </div>
-      <div id="c-events">
-      <div class="card">
+  const SECS = [['tickets', 'التذاكر'], ['reply', 'الرد على الطلاب'], ['calendar', 'الرزنامة'], ['events', 'الفعاليات'], ['media', 'الصور والفيديوهات'], ['stats', 'الإحصائيات'], ['account', 'الحساب']];
+  const STL = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded: 'محوّلة', resolved: 'منجزة', published_faq: 'منشورة' };
+
+  function frame(inner, title) {
+    app().innerHTML = `<div class="shell"><aside class="side">${SECS.map(([k, t]) => `<button data-sec="${k}" class="${sec === k ? 'on' : ''}" type="button">${t}</button>`).join('')}</aside><section class="content">${title ? `<h2 class="vtitle">${esc(title)}</h2>` : ''}${inner}</section></div>`;
+    document.querySelectorAll('.side button').forEach(b => b.onclick = () => { sec = b.dataset.sec; view = 'list'; cur = null; boot(); });
+  }
+
+  function galleriesInner(gs) {
+    const create = sec !== 'events' ? '' : `<div class="card">
         <h2>فعالية جديدة</h2>
         <form id="nf">
           <div class="row">
@@ -98,23 +96,9 @@
           <div class="row" style="margin-top:14px"><button class="btn" type="submit">أنشئ رابط الرفع</button></div>
         </form>
         <div class="msg" id="msg"></div>
-      </div>
-      </div>
-      <div id="c-account" style="display:none">
-      <div class="card">
-        <h2>الحساب</h2>
-        <small style="color:#8a8a8a;font-size:12.5px;display:block;margin-bottom:8px">الحساب دائم — ما في انتهاء صلاحية ولا إعادة ضبط تلقائية. إذا غيّرت كلمة المرور، بتنسكّر كل الجلسات القديمة وبتسجّل دخول من جديد.</small>
-        <label class="fl" for="ae">البريد الإلكتروني</label><input id="ae" dir="ltr" value="${esc(me.email || '')}">
-        <label class="fl" for="ap">كلمة المرور الحالية</label><input id="ap" type="password" dir="ltr" autocomplete="current-password">
-        <label class="fl" for="an">كلمة مرور جديدة (اختياري، 8 أحرف على الأقل)</label><input id="an" type="password" dir="ltr" autocomplete="new-password">
-        <div class="row" style="margin-top:12px"><button class="btn" id="asave" type="button">حفظ بيانات الحساب</button></div>
-        <div class="msg" id="am"></div>
-      </div>
-      </div>
-      <div id="c-list">
-      <div id="media-hint" style="display:none;margin:0 4px 10px;font-size:13px;color:#6f6f70;line-height:1.7">اختار فعالية تحت: بتشوف صورها وفيديوهاتها، وبتقدر ترفع، تحذف، أو تأرشف.</div>
-      <h2 style="margin:18px 4px 10px;font-size:15px;color:#6f6f70">الفعاليات (${gs.length})</h2>
-      ${gs.length ? gs.map(g => `
+      </div>`;
+    const hint = sec === 'media' ? '<div class="vhint">اختار فعالية تحت: بتشوف صورها وفيديوهاتها، وبتقدر ترفع، تحذف، أو تأرشف.</div>' : '';
+    return create + hint + `<h2 class="vsub">روابط الرفع والمعارض (${gs.length})</h2>` + (gs.length ? gs.map(g => `
         <div class="gal">
           <div class="m">
             <b>${esc(g.title)}</b>
@@ -132,27 +116,134 @@
             <button class="btn" data-open="${g.id}">تدقيق (${g.counts.pending})</button>
             <button class="btn gh" data-view="${esc(g.link)}">المعرض</button>
           </div>
-        </div>`).join('') : '<div class="empty">ما في فعاليات بعد. أنشئ وحدة من فوق.</div>'}
-      </div>`;
-    const showSec = () => {
-      const e = $('#c-events'), a = $('#c-account'), l = $('#c-list');
-      if (e) e.style.display = sec === 'events' ? '' : 'none';
-      if (a) a.style.display = sec === 'account' ? '' : 'none';
-      if (l) l.style.display = sec === 'account' ? 'none' : '';
-      const h = $('#media-hint'); if (h) h.style.display = sec === 'media' ? '' : 'none';
-      document.querySelectorAll('.dashnav button').forEach(b => b.classList.toggle('on', b.dataset.sec === sec));
-    };
-    document.querySelectorAll('.dashnav button').forEach(b => b.onclick = () => { sec = b.dataset.sec; showSec(); });
-    showSec();
+        </div>`).join('') : '<div class="empty">ما في فعاليات بعد. أنشئ وحدة من فوق.</div>');
+  }
+
+  function accountView() {
+    frame(`<div class="card">
+        <small style="color:#8a8a8a;font-size:12.5px;display:block;margin-bottom:8px">الحساب دائم — ما في انتهاء صلاحية ولا إعادة ضبط تلقائية. إذا غيّرت كلمة المرور، بتنسكّر كل الجلسات القديمة وبتسجّل دخول من جديد.</small>
+        <label class="fl" for="ae">البريد الإلكتروني</label><input id="ae" dir="ltr" value="${esc(me.email || '')}">
+        <label class="fl" for="ap">كلمة المرور الحالية</label><input id="ap" type="password" dir="ltr" autocomplete="current-password">
+        <label class="fl" for="an">كلمة مرور جديدة (اختياري، 8 أحرف على الأقل)</label><input id="an" type="password" dir="ltr" autocomplete="new-password">
+        <div class="row" style="margin-top:12px"><button class="btn" id="asave" type="button">حفظ بيانات الحساب</button></div>
+        <div class="msg" id="am"></div>
+      </div>`, 'الحساب');
     $('#asave').onclick = async () => {
       const m = $('#am'); const say = (t, k) => { m.className = 'msg on ' + k; m.textContent = t; };
       try {
-        const r = await api('/admin/account', { method: 'POST', body: { email: $('#ae').value, current_password: $('#ap').value, new_password: $('#an').value } });
+        await api('/admin/account', { method: 'POST', body: { email: $('#ae').value, current_password: $('#ap').value, new_password: $('#an').value } });
         say('انحفظ. بتحتاج تسجّل دخول من جديد.', 'ok');
         setTimeout(() => location.reload(), 1500);
       } catch (e) { say(e.message, 'err'); }
     };
-    $('#nf').onsubmit = async e => {
+  }
+
+  function ticketCard(t, openForm) {
+    return `<div class="tcard">
+      <div class="th"><b>${esc(t.number)}</b><span class="stt ${t.status}">${esc(t.status_ar)}</span></div>
+      <div class="meta2">${esc(t.category_ar)} · ${esc(t.faculty)} · السنة ${esc(t.year)} · ${when(t.at)}</div>
+      <p class="tmsg">${esc(t.message)}</p>
+      <details ${openForm ? 'open' : ''}>
+        <summary>${t.reply ? 'الرد الحالي / تعديل' : 'اكتب الرد'}</summary>
+        <div class="rbox">
+          <textarea class="ta" data-reply="${t.id}" rows="4" placeholder="اكتب جواب الهيئة على السؤال...">${esc(t.reply || '')}</textarea>
+          <div class="row" style="margin-top:8px;align-items:center;gap:10px;flex-wrap:wrap">
+            <select data-status="${t.id}" style="flex:0;min-width:150px">
+              ${['new', 'in_review', 'forwarded', 'resolved'].map(k => `<option value="${k}" ${t.status === k || (t.status === 'published_faq' && k === 'resolved') ? 'selected' : ''}>${STL[k]}</option>`).join('')}
+            </select>
+            <label class="chk2"><input type="checkbox" data-pub="${t.id}" ${t.is_public ? 'checked' : ''}> انشر الجواب بالبوابة (أرشيف «أنت تسأل»)</label>
+            <button class="btn" data-save="${t.id}" type="button">حفظ ونشر</button>
+          </div>
+          <div class="msg" data-m="${t.id}"></div>
+        </div>
+      </details>
+    </div>`;
+  }
+
+  async function ticketsView(mode) {
+    let rows = [];
+    try { rows = await api('/admin/tickets'); } catch (e) { return flash(e.message); }
+    const list = mode === 'reply' ? rows.filter(t => t.status === 'new' || t.status === 'in_review') : rows;
+    const head = mode === 'reply'
+      ? `<div class="vhint">الأسئلة اللي لسا بلا جواب. اكتب الرد، فعّل «انشر الجواب بالبوابة»، واحفظ — الطالب بيشوفه على صفحته وبأرشيف «أنت تسأل».</div>`
+      : `<div class="vhint">كل أسئلة الطلاب (${rows.length}). اضغط على أي تذكرة لتكتب الرد أو تغيّر الحالة.</div>`;
+    frame(head + (list.length ? list.map(t => ticketCard(t, mode === 'reply')).join('') : '<div class="empty">ما في أسئلة جديدة.</div>'), mode === 'reply' ? 'الرد على الطلاب' : 'التذاكر');
+    document.querySelectorAll('[data-save]').forEach(b => b.onclick = async () => {
+      const id = b.dataset.save, m = document.querySelector(`[data-m="${id}"]`);
+      const reply = document.querySelector(`[data-reply="${id}"]`).value.trim();
+      const status = document.querySelector(`[data-status="${id}"]`).value;
+      const pub = document.querySelector(`[data-pub="${id}"]`).checked;
+      b.disabled = true;
+      try {
+        await api('/admin/tickets/' + id, { method: 'PATCH', body: { status, reply, is_public: pub } });
+        m.className = 'msg on ok'; m.textContent = pub && reply ? 'انحفظ واننشر بالبوابة ✅' : 'انحفظ ✅';
+        setTimeout(() => boot(), 900);
+      } catch (e) { m.className = 'msg on err'; m.textContent = e.message; b.disabled = false; }
+    });
+  }
+
+  function dtLocal(v) { if (!v) return ''; const d = new Date(v); if (isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; }
+
+  async function calendarView() {
+    let evs = [];
+    try { evs = await api('/admin/events'); } catch (e) { return flash(e.message); }
+    frame(`<div class="card">
+        <h2 id="efh">فعالية جديدة بالرزنامة</h2>
+        <input type="hidden" id="eid">
+        <div class="row"><div><label class="fl" for="et">العنوان</label><input id="et" maxlength="160" placeholder="ندوة مفتوحة"></div>
+          <div><label class="fl" for="ef">الكلية</label><input id="ef" maxlength="60" placeholder="عام"></div></div>
+        <div class="row"><div><label class="fl" for="es">البداية</label><input id="es" type="datetime-local"></div>
+          <div><label class="fl" for="ee">النهاية (اختياري)</label><input id="ee" type="datetime-local"></div></div>
+        <label class="fl" for="el">المكان</label><input id="el" maxlength="160" placeholder="قاعة المؤتمرات">
+        <label class="fl" for="ed">الوصف (اختياري)</label><textarea id="ed" class="ta" rows="2" maxlength="1000"></textarea>
+        <div class="row" style="margin-top:12px;gap:8px"><button class="btn" id="esave" type="button">حفظ الفعالية</button><button class="btn gh" id="ecancel" type="button" style="display:none">إلغاء التعديل</button></div>
+        <div class="msg" id="em"></div>
+      </div>
+      <h2 class="vsub">الفعاليات بالرزنامة (${evs.length})</h2>
+      ${evs.length ? evs.map(e => `<div class="tcard"><div class="th"><b>${esc(e.title)}</b><span class="stt">${esc(e.start ? when(e.start) : '')}</span></div>
+        <div class="meta2">${esc(e.faculty)} · ${esc(e.location || 'المكان يُعلن لاحقاً')} · ${esc(e.status)}</div>
+        ${e.description ? `<p class="tmsg">${esc(e.description)}</p>` : ''}
+        <div class="row" style="gap:8px"><button class="btn gh" data-edit="${e.id}" type="button">تعديل</button><button class="btn gh" data-del="${e.id}" type="button">حذف</button></div></div>`).join('') : '<div class="empty">ما في فعاليات بالرزنامة.</div>'}`, 'الرزنامة');
+    const fill = e => { $('#eid').value = e ? e.id : ''; $('#et').value = e ? e.title : ''; $('#ef').value = e ? e.faculty : ''; $('#es').value = e ? dtLocal(e.start) : ''; $('#ee').value = e ? dtLocal(e.end) : ''; $('#el').value = e ? e.location : ''; $('#ed').value = e ? e.description : ''; $('#efh').textContent = e ? 'تعديل الفعالية' : 'فعالية جديدة بالرزنامة'; $('#ecancel').style.display = e ? '' : 'none'; };
+    $('#esave').onclick = async () => {
+      const m = $('#em'); m.className = 'msg on err';
+      const body = { title: $('#et').value, faculty: $('#ef').value || 'عام', start: $('#es').value, end: $('#ee').value, location: $('#el').value, description: $('#ed').value };
+      if (!body.title.trim()) { m.textContent = 'اكتب عنوان الفعالية'; return; }
+      if (!body.start) { m.textContent = 'حدّد وقت البداية'; return; }
+      try {
+        const id = $('#eid').value;
+        if (id) await api('/admin/events/' + id, { method: 'PATCH', body });
+        else await api('/admin/events', { method: 'POST', body });
+        boot();
+      } catch (e) { m.textContent = e.message; }
+    };
+    $('#ecancel').onclick = () => fill(null);
+    document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { fill(evs.find(x => String(x.id) === b.dataset.edit)); window.scrollTo(0, 0); });
+    document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('تحذف هالفعالية من الرزنامة؟')) return;
+      try { await api('/admin/events/' + b.dataset.del, { method: 'DELETE' }); boot(); } catch (e) { flash(e.message); }
+    });
+  }
+
+  async function statsView() {
+    let st = {};
+    try { st = await api('/admin/stats'); } catch (e) { return flash(e.message); }
+    const box = (n, t) => `<div class="stat"><b>${n}</b><span>${t}</span></div>`;
+    frame(`<div class="stats">${box(st.photos, 'صورة منشورة')}${box(st.videos, 'فيديو منشور')}${box(st.pending, 'بانتظار التدقيق')}${box(st.galleries, 'فعالية إلها معرض')}${box(st.events_total, 'فعالية بالرزنامة')}${box(st.tickets_total, 'سؤال من الطلاب')}${box(st.tickets_new, 'سؤال بلا جواب')}${box(st.faq, 'جواب منشور')}</div>`, 'الإحصائيات');
+  }
+
+  async function list() {
+    view = 'list'; cur = null;
+    if (sec === 'account') return accountView();
+    if (sec === 'tickets') return ticketsView('all');
+    if (sec === 'reply') return ticketsView('reply');
+    if (sec === 'calendar') return calendarView();
+    if (sec === 'stats') return statsView();
+    let gs = [];
+    try { gs = await api('/admin/galleries'); } catch (e) { return flash(e.message); }
+    frame(galleriesInner(gs), sec === 'media' ? 'الصور والفيديوهات' : 'الفعاليات');
+    const nf = $('#nf');
+    if (nf) nf.onsubmit = async e => {
       e.preventDefault();
       try {
         const r = await api('/admin/galleries', { method: 'POST', body: { title: $('#t').value, date: $('#d').value, subtitle: $('#s').value, slug: $('#sl').value, qr_label: $('#ql') ? $('#ql').value : '' } });

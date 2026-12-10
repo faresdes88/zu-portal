@@ -259,6 +259,70 @@ export function makeGallery(X) {
     const A = adminOf(req);
     if (!A) return send(res, 401, { error: 'يلزم تسجيل الدخول' });
     if (p === '/admin/me') return send(res, 200, { name: A.name, email: (A.u && A.u.email) || '', kind: A.kind, storage: b2on ? (b2 ? 'b2:' + (b2.bucketName || '') : 'b2:pending') : local ? 'local' : (bucketState === true ? 'ok' : bucketState || 'unknown') });
+    // ---------- unified media-office dashboard: tickets, calendar, stats ----------
+    const ST_AR = { new: 'جديدة', in_review: 'قيد المراجعة', forwarded: 'محوّلة', resolved: 'منجزة', published_faq: 'منشورة' };
+    const CAT_AR = { inquiry: 'استفسار', suggestion: 'اقتراح', complaint: 'شكوى', technical: 'مشكلة تقنية' };
+    if (p === '/admin/tickets' && m === 'GET') {
+      const rows = db.prepare("SELECT id,ticket_number,category,faculty,academic_year,message,status,official_reply,is_public,public_question,created_at,updated_at FROM tickets ORDER BY (status='new') DESC, created_at DESC LIMIT 200").all();
+      return send(res, 200, rows.map(t => ({ id: t.id, number: t.ticket_number, category: t.category, category_ar: CAT_AR[t.category] || t.category, faculty: t.faculty, year: t.academic_year, message: t.message, status: t.status, status_ar: ST_AR[t.status] || t.status, reply: t.official_reply || '', is_public: !!t.is_public, public_question: t.public_question || '', at: t.created_at, updated: t.updated_at })));
+    }
+    if ((mm = /^\/admin\/tickets\/(\d+)$/.exec(p)) && m === 'PATCH') {
+      const t = db.prepare('SELECT * FROM tickets WHERE id=?').get(+mm[1]); if (!t) return send(res, 404, { error: 'ما في تذكرة' });
+      const b = (await json(req)) || {};
+      const st = ['new', 'in_review', 'forwarded', 'resolved', 'published_faq'].includes(b.status) ? b.status : t.status;
+      const reply = b.reply !== undefined ? str(b.reply, 4000) : (t.official_reply || '');
+      const pub = b.is_public === undefined ? (t.is_public ? 1 : 0) : (b.is_public ? 1 : 0);
+      const pq = b.public_question !== undefined ? str(b.public_question, 300) : (t.public_question || null);
+      const finalStatus = (pub && (st === 'resolved' || st === 'published_faq') && reply) ? 'published_faq' : st;
+      db.prepare('UPDATE tickets SET status=?,official_reply=?,is_public=?,public_question=?,notified=1,updated_at=? WHERE id=?').run(finalStatus, reply || null, pub, pq, now(), t.id);
+      snapshot();
+      return send(res, 200, { ok: true, status: finalStatus, status_ar: ST_AR[finalStatus] || finalStatus });
+    }
+    if (p === '/admin/events' && m === 'GET') {
+      const rows = db.prepare('SELECT * FROM events ORDER BY start_time DESC LIMIT 200').all();
+      return send(res, 200, rows.map(e => ({ id: e.id, title: e.title, description: e.description || '', organizer: e.organizer || '', faculty: e.faculty || 'عام', location: e.location || '', start: e.start_time, end: e.end_time, status: e.status || 'upcoming' })));
+    }
+    if (p === '/admin/events' && m === 'POST') {
+      const b = (await json(req)) || {};
+      const title = str(b.title, 160); if (title.length < 3) return send(res, 400, { error: 'اكتب عنوان الفعالية' });
+      const st = str(b.start, 40); if (!st) return send(res, 400, { error: 'حدّد الموعد' });
+      const en = str(b.end, 40) || st;
+      const r = db.prepare('INSERT INTO events(title,description,organizer,faculty,location,start_time,end_time,status,created_by) VALUES(?,?,?,?,?,?,?,?,?)').run(title, str(b.description, 1000), str(b.organizer, 120), str(b.faculty, 60) || 'عام', str(b.location, 160), st, en, 'upcoming', A.name || 'مكتب الإعلام');
+      snapshot();
+      return send(res, 200, { ok: true, id: r.lastInsertRowid });
+    }
+    if ((mm = /^\/admin\/events\/(\d+)$/.exec(p)) && (m === 'PATCH' || m === 'DELETE')) {
+      const e = db.prepare('SELECT * FROM events WHERE id=?').get(+mm[1]); if (!e) return send(res, 404, { error: 'ما في فعالية' });
+      if (m === 'DELETE') { db.prepare('DELETE FROM events WHERE id=?').run(e.id); snapshot(); return send(res, 200, { ok: true }); }
+      const b = (await json(req)) || {};
+      db.prepare('UPDATE events SET title=?,description=?,organizer=?,faculty=?,location=?,start_time=?,end_time=?,status=? WHERE id=?').run(
+        b.title !== undefined ? (str(b.title, 160) || e.title) : e.title,
+        b.description !== undefined ? str(b.description, 1000) : e.description,
+        b.organizer !== undefined ? str(b.organizer, 120) : e.organizer,
+        b.faculty !== undefined ? (str(b.faculty, 60) || 'عام') : e.faculty,
+        b.location !== undefined ? str(b.location, 160) : e.location,
+        b.start !== undefined && b.start ? str(b.start, 40) : e.start_time,
+        b.end !== undefined && b.end ? str(b.end, 40) : e.end_time,
+        ['upcoming', 'ongoing', 'done', 'cancelled'].includes(b.status) ? b.status : (e.status || 'upcoming'),
+        e.id);
+      snapshot();
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/admin/stats' && m === 'GET') {
+      const c = (q, ...a) => db.prepare(q).get(...a).c;
+      return send(res, 200, {
+        photos: c("SELECT COUNT(*) c FROM gallery_photos WHERE kind!='video' AND status='approved'"),
+        videos: c("SELECT COUNT(*) c FROM gallery_photos WHERE kind='video' AND status='approved'"),
+        pending: c("SELECT COUNT(*) c FROM gallery_photos WHERE status='pending'"),
+        events_total: c('SELECT COUNT(*) c FROM events'),
+        events_upcoming: c("SELECT COUNT(*) c FROM events WHERE status='upcoming'"),
+        galleries: c('SELECT COUNT(*) c FROM galleries'),
+        tickets_total: c('SELECT COUNT(*) c FROM tickets'),
+        tickets_new: c("SELECT COUNT(*) c FROM tickets WHERE status='new'"),
+        tickets_answered: c("SELECT COUNT(*) c FROM tickets WHERE status IN ('resolved','published_faq')"),
+        faq: c("SELECT COUNT(*) c FROM tickets WHERE status='published_faq'")
+      });
+    }
     if (p === '/admin/galleries' && m === 'GET') {
       const rows = db.prepare('SELECT * FROM galleries ORDER BY id DESC').all();
       return send(res, 200, rows.map(g => ({ id: g.id, slug: g.slug, title: g.title, subtitle: g.subtitle, date: g.event_date, status: g.status, created_at: g.created_at, link: baseUrl(req) + g.slug, counts: counts(g.id) })));

@@ -66,10 +66,41 @@ input:focus{outline:none;border-color:var(--g)}
   border:1px solid var(--zu-line-2);background:var(--zu-black-3);color:var(--zu-text-2);cursor:pointer;transition:background 160ms}
 .dashnav button.on{background:var(--zu-green);border-color:var(--zu-green);color:#fff}
 .dashnav button:hover{color:#fff}
-</style><link rel="stylesheet" href="/tokens.css?v=6"></head>
+
+.shell{display:grid;grid-template-columns:210px 1fr;gap:14px;align-items:start}
+.side{position:sticky;top:70px;display:flex;flex-direction:column;gap:5px;background:var(--ink2);border:1px solid var(--bd);border-radius:16px;padding:8px}
+.side button{text-align:start;font:inherit;font-weight:700;font-size:13.5px;padding:10px 12px;border-radius:11px;border:0;background:transparent;color:#b9b9b9;cursor:pointer;transition:background 150ms,color 150ms}
+.side button:hover{background:#1c1c1c;color:#fff}
+.side button.on{background:var(--g);color:#fff}
+.content{min-width:0}
+.vtitle{font-size:20px;margin:2px 2px 12px;color:#fff}
+.vsub{font-size:14px;color:#8f8f8f;margin:18px 2px 10px;font-weight:700}
+.vhint{font-size:13px;color:#8f8f8f;line-height:1.75;margin:0 2px 12px}
+.tcard{background:var(--ink2);border:1px solid var(--bd);border-radius:14px;padding:13px;margin-bottom:10px}
+.tcard .th{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.tcard .th b{font-size:14.5px;direction:ltr}
+.meta2{font-size:12.5px;color:#8f8f8f;margin-top:3px}
+.tmsg{margin:8px 0 0;font-size:14px;line-height:1.8;color:#e6e6e6;white-space:pre-wrap}
+.stt{font-size:11.5px;border-radius:99px;padding:1px 10px;border:1px solid #3a3a3a;color:#cfcfcf;white-space:nowrap}
+.stt.new{background:#241a0c;border-color:#4d3a1c;color:#ffc98a}
+.stt.in_review{background:#1a1f2b;border-color:#2c3a52;color:#a9c6ee}
+.stt.published_faq{background:#0d2417;border-color:#1f4d31;color:#9fe0b5}
+.stt.resolved{background:#0d2417;border-color:#1f4d31;color:#9fe0b5}
+.tcard details{margin-top:10px}
+.tcard summary{cursor:pointer;font-size:13px;color:#9fe0b5;font-weight:700}
+.rbox{margin-top:9px}
+.ta{width:100%;padding:10px 12px;border:1.5px solid var(--bd);border-radius:12px;font:inherit;background:#0f0f0f;color:#fff;resize:vertical}
+.chk2{display:flex;align-items:center;gap:6px;font-size:12.5px;color:#cfcfcf;flex:0 0 auto}
+.chk2 input{width:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.stat{background:var(--ink2);border:1px solid var(--bd);border-radius:14px;padding:14px}
+.stat b{display:block;font-size:26px;color:#9fe0b5;line-height:1.2}
+.stat span{font-size:12.5px;color:#9a9a9a}
+@media(max-width:760px){.shell{grid-template-columns:1fr}.side{position:static;flex-direction:row;overflow-x:auto;padding:6px;gap:4px}.side button{white-space:nowrap;flex:0 0 auto}}
+</style><link rel="stylesheet" href="/tokens.css?v=7"></head>
 <body>
 <div class="top"><img src="/logo.png" alt=""><div><b>لوحة الهيئة</b><small>الهيئة الطلابية – جامعة الزيتونة</small></div><button class="out" id="out" style="display:none">خروج</button></div>
 <main id="app"><div class="card">جارٍ التحميل…</div></main>
 <div class="lb" id="lb"><img id="lbimg" alt=""></div>
-<script src="/qrcode.js"></script><script src="/manage.js?v=11"></script>
+<script src="/qrcode.js"></script><script src="/manage.js?v=12"></script>
 </body></html>
