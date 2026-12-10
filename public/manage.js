@@ -112,6 +112,7 @@
       </div>
       </div>
       <div id="c-list">
+      <div id="media-hint" style="display:none;margin:0 4px 10px;font-size:13px;color:#6f6f70;line-height:1.7">اختار فعالية تحت: بتشوف صورها وفيديوهاتها، وبتقدر ترفع، تحذف، أو تأرشف.</div>
       <h2 style="margin:18px 4px 10px;font-size:15px;color:#6f6f70">الفعاليات (${gs.length})</h2>
       ${gs.length ? gs.map(g => `
         <div class="gal">
@@ -138,6 +139,7 @@
       if (e) e.style.display = sec === 'events' ? '' : 'none';
       if (a) a.style.display = sec === 'account' ? '' : 'none';
       if (l) l.style.display = sec === 'account' ? 'none' : '';
+      const h = $('#media-hint'); if (h) h.style.display = sec === 'media' ? '' : 'none';
       document.querySelectorAll('.dashnav button').forEach(b => b.classList.toggle('on', b.dataset.sec === sec));
     };
     document.querySelectorAll('.dashnav button').forEach(b => b.onclick = () => { sec = b.dataset.sec; showSec(); });
