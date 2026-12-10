@@ -181,7 +181,19 @@ const kbDocs = () => [...STATIC_KB,
 const staffNames = () => db.prepare('SELECT full_name FROM users').all().flatMap(u => String(u.full_name || '').split(/\s+/)).filter(w => w.length > 2 && !/^(ال|رئيس|مدير|مكتب|هيئة|admin)/i.test(w));
 // ---------- office workspace (tasks, periodic reports) ----------
 let work;
-const initWork = () => { work = makeWork({ hash, flush, faculties: FACULTIES, db, now, send, json, str, snapshot, buildReport, stat, topKw, textFor: (o, facts, local) => workSummary(o, facts, local, staffNames()) }); if (process.env.STAGING_SEED) { try { const L = JSON.parse(fs.readFileSync(new URL('./staging-logins.json', import.meta.url), 'utf8')); if (L['admin@zu.local']) db.prepare('UPDATE users SET pass=? WHERE email=?').run(L['admin@zu.local'].pass, 'admin@zu.local'); } catch (e) { console.log('logins', e.message); } work.seed(); } work.tick().catch(e => console.log('tick', e.message)); setInterval(() => work.tick().catch(() => {}), 30 * 60 * 1000); };
+const initWork = () => { work = makeWork({ hash, flush, faculties: FACULTIES, db, now, send, json, str, snapshot, buildReport, stat, topKw, textFor: (o, facts, local) => workSummary(o, facts, local, staffNames()) }); if (process.env.STAGING_SEED) { try {
+    const L = JSON.parse(fs.readFileSync(new URL('./staging-logins.json', import.meta.url), 'utf8'));
+    for (const [email, v] of Object.entries(L)) {
+      if (!v || !v.pass) continue;
+      const has = db.prepare('SELECT id FROM users WHERE email=?').get(email);
+      if (has) { db.prepare('UPDATE users SET pass=? WHERE email=?').run(v.pass, email); continue; }
+      const oid = v.role && v.role.startsWith('office_') ? (db.prepare('SELECT id FROM offices WHERE key=?').get(v.role) || {}).id : null;
+      if (v.role === 'super_admin' || oid) {
+        db.prepare('INSERT INTO users(full_name,email,role,pass,created_at,office_id) VALUES(?,?,?,?,?,?)').run(v.name || (email.split('@')[0]), email, v.role, v.pass, now(), oid);
+        console.log('logins: created', email);
+      }
+    }
+  } catch (e) { console.log('logins', e.message); } work.seed(); } work.tick().catch(e => console.log('tick', e.message)); setInterval(() => work.tick().catch(() => {}), 30 * 60 * 1000); };
 // ---------- helpers ----------
 const rate = new Map();
 const limited = (ip, key, max, winMs) => { const k = key + ip, t = Date.now(); const a = (rate.get(k) || []).filter(x => t - x < winMs); a.push(t); rate.set(k, a); return a.length > max; };

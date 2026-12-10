@@ -1,1 +1,11 @@
-{"admin@zu.local":{"role":"super_admin","pass":"8f21a40563a44c722bfb7814164af45d:ffe834bdbedb8bad41c8d74cbd4d17787902ccdbb66552f9c4cee21a592d10e6"}}
+{
+"admin@zu.local": {
+"role": "super_admin",
+"pass": "8f21a40563a44c722bfb7814164af45d:ffe834bdbedb8bad41c8d74cbd4d17787902ccdbb66552f9c4cee21a592d10e6"
+},
+"media@zu.local": {
+"role": "office_head",
+"name": "مسؤول مكتب الإعلام",
+"pass": "b58d004699d3a5d05e545a8cb9972923:f9c111c4a2faab0b7786f83a6cca1f54d84ae09c8684944a1c9a0c31ea98b0c3"
+}
+}
