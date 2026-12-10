@@ -44,6 +44,35 @@
     return list();
   }
 
+
+  function created(g) {
+    view = 'created';
+    app().innerHTML = `
+      <h1>الفعالية جاهزة ✅</h1>
+      <div class="card">
+        <b style="display:block;font-size:16px;margin-bottom:2px">${esc(g.title || '')}</b>
+        <small style="color:#8a8a8a;font-size:12.5px">صار إلها رابط رفع ومعرض. هاد اللي بتنشره عالطلاب.</small>
+        <div class="link"><input readonly value="${esc(g.link)}" id="lk"><button class="btn gh" id="cp" type="button">نسخ الرابط</button><button class="btn gh" id="cq" type="button">الـQR</button></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="go" type="button">لوحة الفعالية والتدقيق</button>
+          <a class="btn gh" href="${esc(g.link)}" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">افتح صفحة الطالب</a>
+        </div>
+        <div class="msg" id="msg"></div>
+      </div>
+      <div class="card">
+        <b style="display:block;margin-bottom:6px">شو بعد؟</b>
+        <ol style="margin:0;padding-inline-start:20px;font-size:13.5px;line-height:2;color:#c9c9c9">
+          <li>انسخ الرابط أو نزّل الـQR واطبعه / اعرضه عالشاشة.</li>
+          <li>انشره بين الطلاب — الرابط بينفتح من الموبايل بلا تطبيق وبلا حساب.</li>
+          <li>افتح «لوحة الفعالية» من وقت للتاني لتدقيق الصور والمقاطع.</li>
+          <li>بعد الفعالية: نزّل الأرشيف (ZIP) وبعدها فرّغ المكان.</li>
+        </ol>
+      </div>`;
+    $('#cp').onclick = () => { const i = $('#lk'); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); flash('انتسخ الرابط', 'ok'); };
+    $('#cq').onclick = () => qrModal(g.id);
+    $('#go').onclick = () => { view = 'detail'; cur = g.id; detail(g.id); };
+  }
+
   async function list() {
     view = 'list'; cur = null;
     let gs = [];
@@ -59,6 +88,8 @@
           </div>
           <label class="fl" for="s">سطر توضيحي (اختياري)</label><input id="s" maxlength="160" placeholder="كلية الحقوق – الساحة الرئيسية">
           <label class="fl" for="sl">اسم الرابط (اختياري، أحرف إنكليزية)</label><input id="sl" maxlength="40" dir="ltr" placeholder="tahrir-2026">
+          <label class="fl" for="ql">الاسم اللي بيطلع تحت الكود (اختياري)</label><input id="ql" maxlength="80" placeholder="احتفال عيد التحرير">
+          <small style="display:block;color:#8a8a8a;font-size:12px;margin-top:6px">إذا تركته فاضي، بينكتب اسم الفعالية تحت الكود.</small>
           <div class="row" style="margin-top:14px"><button class="btn" type="submit">أنشئ رابط الرفع</button></div>
         </form>
         <div class="msg" id="msg"></div>
@@ -86,10 +117,9 @@
     $('#nf').onsubmit = async e => {
       e.preventDefault();
       try {
-        const r = await api('/admin/galleries', { method: 'POST', body: { title: $('#t').value, date: $('#d').value, subtitle: $('#s').value, slug: $('#sl').value } });
+        const r = await api('/admin/galleries', { method: 'POST', body: { title: $('#t').value, date: $('#d').value, subtitle: $('#s').value, slug: $('#sl').value, qr_label: $('#ql') ? $('#ql').value : '' } });
         await navigator.clipboard?.writeText(r.link).catch(() => {});
-        await list();
-        flash('انعمل الرابط وانتسخ: ' + r.link, 'ok');
+        created(r);
       } catch (er) { flash(er.message); }
     };
     app().onclick = e => {
@@ -149,7 +179,7 @@
       <div class="qrr"><button class="btn" id="qdl" type="button">نزّل PNG للطباعة</button><button class="btn gh" id="qcl" type="button">إغلاق</button></div>
       <small>1600×2200 بكسل · جاهز للطباعة أو للعرض على شاشة</small></div>`;
     document.body.appendChild(ov);
-    try { await drawQR($('#qcv'), g.title, g.link); } catch (e) { flash('ما قدرنا نرسم الكود: ' + e.message); }
+    try { await drawQR($('#qcv'), g.qr_label || g.title, g.link); } catch (e) { flash('ما قدرنا نرسم الكود: ' + e.message); }
     $('#qdl').onclick = () => $('#qcv').toBlob(b => {
       if (!b) return flash('ما نزل الملف، جرّب مرة تانية');
       const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'QR-' + g.slug + '.png';
@@ -172,6 +202,10 @@
         <h1 style="margin:0 0 4px">${esc(g.title)}</h1>
         <small style="color:#6f6f70">${esc(g.date || '')} · ${g.status === 'closed' ? 'الرفع مقفول' : 'الرفع مفتوح'}</small>
         <div class="link"><input readonly value="${esc(g.link)}" id="lk"><button class="btn gh" id="cp" type="button">نسخ الرابط</button><button class="btn gh" id="qrp" type="button">الـQR</button></div>
+        <div class="row" style="margin-top:11px;align-items:flex-end">
+          <div><label class="fl" for="ql2">الاسم اللي بيطلع تحت الكود</label><input id="ql2" maxlength="80" value="${esc(g.qr_label || '')}" placeholder="${esc(g.title)}"></div>
+          <button class="btn gh" id="qlsave" type="button" style="flex:none">حفظ الاسم</button>
+        </div>
         <div class="row" style="margin-top:11px">
           <button class="btn gh" id="tog">${g.status === 'closed' ? 'افتح الرفع' : 'اقفل الرفع'}</button>
           <button class="btn gh" id="open">افتح المعرض</button>
@@ -199,6 +233,10 @@
     $('#back').onclick = () => list();
     $('#cp').onclick = () => { const i = $('#lk'); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); flash('انتسخ الرابط', 'ok'); };
     $('#qrp').onclick = () => qrModal(cur);
+    $('#qlsave').onclick = async () => {
+      try { await api('/admin/galleries/' + cur, { method: 'PATCH', body: { qr_label: $('#ql2').value } }); flash('انحفظ الاسم — الـQR صار بيطلع فيه', 'ok'); }
+      catch (e) { flash(e.message); }
+    };
     $('#open').onclick = () => window.open(g.link, '_blank');
     $('#clr').onclick = async () => {
       if (!confirm('بعد ما تنزّل الأرشيف: بنمسح كل الصور والمقاطع من المساحة وبيفضى المعرض. متأكد؟')) return;

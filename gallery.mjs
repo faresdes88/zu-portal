@@ -70,6 +70,7 @@ export function makeGallery(X) {
   CREATE TABLE IF NOT EXISTS gallery_photos(id INTEGER PRIMARY KEY, gallery_id INTEGER, name TEXT, mime TEXT, size INTEGER, status TEXT DEFAULT 'pending', key TEXT, thumb_key TEXT, ip TEXT, created_at TEXT, reviewed_at TEXT, reviewed_by TEXT);
   CREATE TABLE IF NOT EXISTS flags(k TEXT PRIMARY KEY);`);
   for (const [c, d] of [['kind', "TEXT DEFAULT 'photo'"], ['dur', 'REAL']]) { try { db.exec('ALTER TABLE gallery_photos ADD COLUMN ' + c + ' ' + d); } catch {} }
+  try { db.exec('ALTER TABLE galleries ADD COLUMN qr_label TEXT'); } catch {}
 
   // ---- storage ----
   let bucketState = null;
@@ -245,21 +246,22 @@ export function makeGallery(X) {
       const title = str(b.title, 120); if (title.length < 3) return send(res, 400, { error: 'اكتب اسم الفعالية' });
       let slug = slugify(b.slug) || newSlug();
       if (db.prepare('SELECT 1 FROM galleries WHERE slug=?').get(slug)) slug = newSlug();
-      const r = db.prepare('INSERT INTO galleries(slug,title,subtitle,event_date,status,created_by,created_at) VALUES(?,?,?,?,?,?,?)').run(slug, title, str(b.subtitle, 160), /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : null, 'open', A.name, now());
+      const r = db.prepare('INSERT INTO galleries(slug,title,subtitle,event_date,status,created_by,created_at,qr_label) VALUES(?,?,?,?,?,?,?,?)').run(slug, title, str(b.subtitle, 160), /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : null, 'open', A.name, now(), str(b.qr_label, 80) || null);
       snapshot();
       const g = gById(r.lastInsertRowid);
-      return send(res, 200, { id: g.id, slug: g.slug, link: baseUrl(req) + g.slug });
+      return send(res, 200, { id: g.id, slug: g.slug, title: g.title, qr_label: g.qr_label || '', link: baseUrl(req) + g.slug });
     }
     if ((mm = /^\/admin\/galleries\/(\d+)$/.exec(p))) {
       const g = gById(mm[1]); if (!g) return send(res, 404, { error: 'غير موجود' });
       if (m === 'GET') {
         const rows = db.prepare('SELECT * FROM gallery_photos WHERE gallery_id=? ORDER BY id DESC').all(g.id);
-        return send(res, 200, { id: g.id, slug: g.slug, title: g.title, subtitle: g.subtitle, date: g.event_date, status: g.status, link: baseUrl(req) + g.slug, counts: counts(g.id), photos: rows.map(r => ({ ...photoOut(r), name: r.name, status: r.status, size: r.size, reviewed_at: r.reviewed_at })) });
+        return send(res, 200, { id: g.id, slug: g.slug, title: g.title, subtitle: g.subtitle, qr_label: g.qr_label || '', date: g.event_date, status: g.status, link: baseUrl(req) + g.slug, counts: counts(g.id), photos: rows.map(r => ({ ...photoOut(r), name: r.name, status: r.status, size: r.size, reviewed_at: r.reviewed_at })) });
       }
       if (m === 'PATCH') {
         const b = await json(req); if (!b) return send(res, 400, {});
         const st = ['open', 'closed'].includes(b.status) ? b.status : g.status;
-        db.prepare('UPDATE galleries SET status=?, title=?, subtitle=? WHERE id=?').run(st, b.title !== undefined ? (str(b.title, 120) || g.title) : g.title, b.subtitle !== undefined ? str(b.subtitle, 160) : g.subtitle, g.id);
+        const ql = b.qr_label !== undefined ? (str(b.qr_label, 80) || null) : (g.qr_label || null);
+        db.prepare('UPDATE galleries SET status=?, title=?, subtitle=?, qr_label=? WHERE id=?').run(st, b.title !== undefined ? (str(b.title, 120) || g.title) : g.title, b.subtitle !== undefined ? str(b.subtitle, 160) : g.subtitle, ql, g.id);
         snapshot(); return send(res, 200, { ok: true });
       }
       if (m === 'DELETE') {
