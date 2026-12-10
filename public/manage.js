@@ -76,7 +76,7 @@
               <span class="pill">${(g.counts.bytes / 1048576).toFixed(0)} م.ب</span>
               ${g.counts.rejected ? `<span class="pill r">${g.counts.rejected} مرفوضة</span>` : ''}
             </div>
-            <div class="link"><div class="lk" id="lk${g.id}" dir="ltr">${esc(g.link)}</div><button class="btn gh" data-copy="${g.id}" type="button">نسخ</button></div>
+            <div class="link"><div class="lk" id="lk${g.id}" dir="ltr">${esc(g.link)}</div><button class="btn gh" data-copy="${g.id}" type="button">نسخ</button><button class="btn gh" data-qr="${g.id}" type="button">QR</button></div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px">
             <button class="btn" data-open="${g.id}">تدقيق (${g.counts.pending})</button>
@@ -97,7 +97,67 @@
       if (b.dataset.open) return detail(b.dataset.open);
       if (b.dataset.view) return window.open(b.dataset.view, '_blank');
       if (b.dataset.copy) { const t = $('#lk' + b.dataset.copy).textContent; navigator.clipboard?.writeText(t).catch(() => {}); b.textContent = 'انتسخ'; setTimeout(() => b.textContent = 'نسخ', 1500); }
+      if (b.dataset.qr) return qrModal(b.dataset.qr);
     };
+  }
+
+
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+  }
+  const loadImg = src => new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  function wrapText(ctx, text, x, y, maxW, lh) {
+    const words = String(text).split(' '); let line = '', lines = [];
+    for (const w of words) { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t; }
+    if (line) lines.push(line);
+    lines.slice(0, 3).forEach((l, i) => ctx.fillText(l, x, y + i * lh));
+    return lines.length;
+  }
+  async function drawQR(cv, title, link) {
+    const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+    try { await document.fonts.ready; } catch {}
+    ctx.fillStyle = '#0b0b0b'; ctx.fillRect(0, 0, W, H);
+    const logo = await loadImg('/logo.png');
+    if (logo) { roundRect(ctx, W / 2 - 105, 80, 210, 210, 34); ctx.fillStyle = '#fff'; ctx.fill(); ctx.drawImage(logo, W / 2 - 88, 97, 176, 176); }
+    const size = 1140, px = (W - size) / 2, py = 340;
+    roundRect(ctx, px - 40, py - 40, size + 80, size + 80, 46); ctx.fillStyle = '#fff'; ctx.fill();
+    const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+    const n = qr.getModuleCount(), q = 4, cell = size / (n + q * 2);
+    ctx.fillStyle = '#0f7a3a';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(px + (c + q) * cell, py + (r + q) * cell, Math.ceil(cell) + 0.4, Math.ceil(cell) + 0.4);
+    const ls = 200, lx = px + size / 2 - ls / 2, ly = py + size / 2 - ls / 2;
+    roundRect(ctx, lx - 16, ly - 16, ls + 32, ls + 32, 28); ctx.fillStyle = '#fff'; ctx.fill();
+    if (logo) ctx.drawImage(logo, lx, ly, ls, ls);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '700 76px Cairo, sans-serif';
+    const lines = wrapText(ctx, title, W / 2, py + size + 150, W - 240, 88);
+    const y2 = py + size + 150 + (lines - 1) * 88;
+    ctx.fillStyle = '#f37041'; ctx.fillRect(W / 2 - 90, y2 + 42, 180, 7);
+    ctx.fillStyle = '#a3a3a3'; ctx.font = '500 40px Cairo, sans-serif';
+    ctx.fillText('امسح الكود وارفع صورك من الفعالية', W / 2, y2 + 122);
+    ctx.fillStyle = '#fff'; ctx.font = '700 40px Cairo, sans-serif';
+    ctx.fillText('الهيئة الطلابية – جامعة الزيتونة الدولية', W / 2, H - 84);
+  }
+  async function qrModal(id) {
+    let g;
+    try { g = await api('/admin/galleries/' + id); } catch (e) { return flash(e.message); }
+    const ov = document.createElement('div'); ov.className = 'qrov';
+    ov.innerHTML = `<div class="qrc"><canvas id="qcv" width="1600" height="2200"></canvas>
+      <div class="qrr"><button class="btn" id="qdl" type="button">نزّل PNG للطباعة</button><button class="btn gh" id="qcl" type="button">إغلاق</button></div>
+      <small>1600×2200 بكسل · جاهز للطباعة أو للعرض على شاشة</small></div>`;
+    document.body.appendChild(ov);
+    try { await drawQR($('#qcv'), g.title, g.link); } catch (e) { flash('ما قدرنا نرسم الكود: ' + e.message); }
+    $('#qdl').onclick = () => $('#qcv').toBlob(b => {
+      if (!b) return flash('ما نزل الملف، جرّب مرة تانية');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'QR-' + g.slug + '.png';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      flash('نزل الملف: QR-' + g.slug + '.png', 'ok');
+    }, 'image/png');
+    $('#qcl').onclick = () => ov.remove();
+    ov.onclick = e => { if (e.target === ov) ov.remove(); };
   }
 
   async function detail(id) {
@@ -111,7 +171,7 @@
       <div class="card">
         <h1 style="margin:0 0 4px">${esc(g.title)}</h1>
         <small style="color:#6f6f70">${esc(g.date || '')} · ${g.status === 'closed' ? 'الرفع مقفول' : 'الرفع مفتوح'}</small>
-        <div class="link"><input readonly value="${esc(g.link)}" id="lk"><button class="btn gh" id="cp" type="button">نسخ الرابط</button></div>
+        <div class="link"><input readonly value="${esc(g.link)}" id="lk"><button class="btn gh" id="cp" type="button">نسخ الرابط</button><button class="btn gh" id="qrp" type="button">الـQR</button></div>
         <div class="row" style="margin-top:11px">
           <button class="btn gh" id="tog">${g.status === 'closed' ? 'افتح الرفع' : 'اقفل الرفع'}</button>
           <button class="btn gh" id="open">افتح المعرض</button>
@@ -138,6 +198,7 @@
         </figure>`).join('')}</div>` : `<div class="empty">ما في صور ${filter === 'pending' ? 'بانتظار التدقيق' : filter === 'approved' ? 'منشورة' : 'مرفوضة'}.</div>`}`;
     $('#back').onclick = () => list();
     $('#cp').onclick = () => { const i = $('#lk'); i.select(); navigator.clipboard?.writeText(i.value).catch(() => {}); flash('انتسخ الرابط', 'ok'); };
+    $('#qrp').onclick = () => qrModal(cur);
     $('#open').onclick = () => window.open(g.link, '_blank');
     $('#clr').onclick = async () => {
       if (!confirm('بعد ما تنزّل الأرشيف: بنمسح كل الصور والمقاطع من المساحة وبيفضى المعرض. متأكد؟')) return;
