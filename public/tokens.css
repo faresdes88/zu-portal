@@ -86,3 +86,8 @@ header.top,body>.top{background:var(--zu-black)!important;border-bottom:2px soli
 header.top .logo img,body>.top img{width:44px;height:44px;border-radius:11px;background:#fff;padding:3px;object-fit:contain}
 header.top b,body>.top b{font-size:16px;line-height:1.2;color:#fff}
 header.top small,body>.top small{font-size:11.5px;color:var(--zu-text-2)}
+
+/* quiet admin entry: thin lock at the end of the header */
+header.top .hb a.lk{background:transparent;color:var(--zu-text-3);border:1px solid var(--zu-line);width:34px;height:34px;border-radius:10px}
+header.top .hb a.lk:hover{color:#fff;border-color:var(--zu-line-2);background:var(--zu-black-3)}
+header.top .hb a.lk svg{width:17px;height:17px;stroke-width:1.4}
