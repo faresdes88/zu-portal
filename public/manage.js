@@ -267,7 +267,7 @@
           <button class="btn gh" id="clr">تفريغ المكان بعد الأرشيف</button>
         </div>
         <div class="row" style="margin-top:8px">
-          <button class="btn o" id="man" type="button">ارفع من موبايلك (بينشر مباشرة)</button>
+          <button class="btn" id="man" type="button">ارفع من موبايلك (بينشر مباشرة)</button>
         </div>
         <input type="file" id="manf" accept="image/*,video/*" multiple hidden>
         <div class="msg" id="manm"></div>
