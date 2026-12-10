@@ -357,14 +357,14 @@
         </div>
         <div class="row" style="margin-top:11px">
           <button class="btn gh" id="tog">${g.status === 'closed' ? 'افتح الرفع' : 'اقفل الرفع'}</button>
-          <button class="btn gh" id="open">افتح المعرض</button>
+          <button class="btn gh" id="open">افتح رابط الرفع للطلاب</button>
         </div>
         <div class="row" style="margin-top:8px">
           <a class="btn gh" id="arch" href="/api/gal/admin/galleries/${g.id}/archive" style="text-align:center;text-decoration:none;display:block">تنزيل أرشيف الفعالية (ZIP)</a>
           <button class="btn gh" id="clr">تفريغ المكان بعد الأرشيف</button>
         </div>
         <div class="row" style="margin-top:8px">
-          <button class="btn" id="man" type="button">ارفع من موبايلك (بينشر مباشرة)</button>
+          <button class="btn" id="man" type="button">ارفع من موبايلك (بينحفظ بالمكتب)</button>
         </div>
         <input type="file" id="manf" accept="image/*,video/*" multiple hidden>
         <div class="msg" id="manm"></div>
