@@ -57,3 +57,12 @@ input,textarea,select{font-family:var(--zu-font)}
 .hero{background:var(--zu-black)!important;box-shadow:none!important}
 .pri.high{animation:none!important;box-shadow:none!important}
 body:before{opacity:0!important}
+
+/* orange is a detail, never a background block */
+.cd{background:var(--zu-black-2)!important;border:1px solid var(--zu-line)!important;border-top:3px solid var(--zu-orange)!important;color:var(--zu-text)!important}
+.cd small{color:var(--zu-orange)!important;opacity:1}
+.cd .meta{color:var(--zu-text-2)!important}
+.cd .tm b{color:#fff}
+.demo{background:var(--zu-black-2)!important;border-bottom:1px solid var(--zu-line)!important;color:var(--zu-text-2)!important}
+.demo svg{color:var(--zu-orange)}
+.rbanner{background:var(--zu-black-2)!important;border:1px solid var(--zu-line)!important;border-inline-start:4px solid var(--zu-orange)!important}
