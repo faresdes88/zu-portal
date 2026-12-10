@@ -113,8 +113,8 @@
             <div class="link"><div class="lk" id="lk${g.id}" dir="ltr">${esc(g.link)}</div><button class="btn gh" data-copy="${g.id}" type="button">نسخ</button><button class="btn gh" data-qr="${g.id}" type="button">QR</button></div>
           </div>
           <div style="display:flex;flex-direction:column;gap:6px">
-            <button class="btn" data-open="${g.id}">تدقيق (${g.counts.pending})</button>
-            <button class="btn gh" data-view="${esc(g.link)}">المعرض</button>
+            <button class="btn" data-open="${g.id}">كل الصور (${g.counts.approved + g.counts.pending + g.counts.rejected})</button>
+            <button class="btn gh" data-view="${esc(g.link)}">رابط الرفع للطلاب</button>
           </div>
         </div>`).join('') : '<div class="empty">ما في فعاليات بعد. أنشئ وحدة من فوق.</div>');
   }
@@ -342,6 +342,7 @@
     view = 'detail'; cur = id;
     let g;
     try { g = await api('/admin/galleries/' + id); } catch (e) { return flash(e.message); }
+    if (!g.counts.pending && filter === 'pending') filter = 'approved';
     const rows = g.photos.filter(p => p.status === filter);
     const tabs = [['pending', 'معلّقة ' + g.counts.pending], ['approved', 'منشورة ' + g.counts.approved], ['rejected', 'مرفوضة ' + g.counts.rejected]];
     app().innerHTML = `
@@ -408,7 +409,7 @@
         } catch (e) { bad++; last = e.message; }
       }
       $('#manf').value = '';
-      if (ok && !bad) manMsg(`انرفع ${ok} ونُشر بالمعرض فوراً.`, 'ok');
+      if (ok && !bad) manMsg(`انرفع ${ok} وانحفظ بالمكتب.`, 'ok');
       else if (ok) manMsg(`انرفع ${ok}، وفشل ${bad}${last ? ' — ' + last : ''}.`, 'work');
       else manMsg(last || 'ما انرفع ولا ملف.', 'err');
       detail(cur);
