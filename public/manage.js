@@ -51,7 +51,7 @@
       <h1>الفعالية جاهزة ✅</h1>
       <div class="card">
         <b style="display:block;font-size:16px;margin-bottom:2px">${esc(g.title || '')}</b>
-        <small style="color:#8a8a8a;font-size:12.5px">صار إلها رابط رفع ومعرض. هاد اللي بتنشره عالطلاب.</small>
+        <small style="color:#8a8a8a;font-size:12.5px">صار إلها رابط رفع. هاد اللي بتنشره عالطلاب.</small>
         <div class="link"><input readonly value="${esc(g.link)}" id="lk"><button class="btn gh" id="cp" type="button">نسخ الرابط</button><button class="btn gh" id="cq" type="button">الـQR</button></div>
         <div class="row" style="margin-top:12px">
           <button class="btn" id="go" type="button">لوحة الفعالية والتدقيق</button>
