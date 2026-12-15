@@ -38,6 +38,20 @@
     $('#sendBtn').disabled = !files.length || busy;
   }
 
+  const isHeic = f => /hei[cf]/i.test(f.type || '') || /\.(heic|heif)$/i.test(f.name || '');
+  // iPhone photos can arrive as HEIC; the browser can decode them on iOS, so re-encode to JPEG at full size
+  async function heicToJpeg(file) {
+    try {
+      let bmp;
+      try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+      catch { bmp = await createImageBitmap(file); }
+      const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(bmp, 0, 0);
+      if (bmp.close) bmp.close();
+      return await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+    } catch { return null; }
+  }
   async function shrink(file, max, q) {
     let bmp;
     try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
@@ -152,7 +166,13 @@
           if (po) fetch(`/api/gal/e/${slug}/upload?pid=${j.id}`, { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: po }).catch(() => {});
         } else {
           let full = f, ct = f.type || 'image/jpeg';
-          if (f.size > 8e6) {
+          if (isHeic(f)) {
+            msg(`عم نحوّل صورة الآيفون ${i + 1} من ${files.length}…`, 'work');
+            const conv = await heicToJpeg(f);
+            if (!conv) throw new Error('صيغة صورة الآيفون (HEIC) ما بتنقرأ على هالمتصفح — حوّلها لـJPEG أو افتح الرابط من سفاري');
+            full = conv; ct = 'image/jpeg';
+          }
+          if (full.size > 8e6) {
             msg(`عم نضغط الصورة ${i + 1} من ${files.length}…`, 'work');
             const c2 = await shrink(f, 2600, 0.9);
             if (!c2 || c2.size > 8e6) throw new Error('الصورة أكبر من 8 ميجا');

@@ -177,7 +177,7 @@ export function makeGallery(X) {
       if (!adm && g.status !== 'open') return send(res, 400, { error: 'الرفع مقفول لهذه الفعالية' });
       const ct = (req.headers['content-type'] || '').split(';')[0].trim();
       const isVid = /^video\//.test(ct);
-      if (!isVid && !/^image\/(jpeg|png|webp)$/.test(ct)) return send(res, 400, { error: 'صور أو مقاطع فيديو فقط' });
+      if (!isVid && !/^image\/(jpeg|png|webp)$/.test(ct)) return send(res, 400, { error: 'الصيغة مو مدعومة — صور JPG أو PNG أو WebP. إذا صورتك من الآيفون بصيغة HEIC، حوّلها لـJPEG أو افتح الرابط من سفاري.' });
       const thumbFor = url.searchParams.get('pid');
       const buf = await readBody(req, isVid ? MAX_VIDEO + 1024 : MAX_BYTES + 1024).catch(() => null);
       if (!buf) return send(res, 413, { error: isVid ? 'المقطع أكبر من 45 ميجا' : 'الصورة أكبر من 8 ميجا' });
@@ -235,7 +235,13 @@ export function makeGallery(X) {
     }
     if (p === '/events' && m === 'GET') {
       const rows = db.prepare("SELECT * FROM galleries WHERE status='open' ORDER BY COALESCE(event_date,'') DESC, id DESC").all();
-      return send(res, 200, rows.map(g => { const c = counts(g.id); return { slug: g.slug, title: g.title, subtitle: g.subtitle || '', date: g.event_date || '', approved: c.approved, videos: c.videos, link: baseUrl(req) + g.slug }; }));
+      // media counts are for the office only; visitors get the event header without numbers
+      const adm = adminOf(req);
+      return send(res, 200, rows.map(g => {
+        const base = { slug: g.slug, title: g.title, subtitle: g.subtitle || '', date: g.event_date || '', link: baseUrl(req) + g.slug };
+        if (!adm) return base;
+        const c = counts(g.id); return { ...base, approved: c.approved, videos: c.videos };
+      }));
     }
     if (p === '/admin/account' && m === 'POST') {
       const b = (await json(req)) || {};
