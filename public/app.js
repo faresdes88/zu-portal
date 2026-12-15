@@ -42,6 +42,8 @@ const IC = {
 };
 const ico = (n, s) => `<svg class="i" viewBox="0 0 24 24"${s ? ` style="width:${s}px;height:${s}px"` : ''}>${IC[n] || ''}</svg>`;
 const COVI = { 'تصوير فوتوغرافي': 'cam', 'فيديو ريلز': 'film', 'خبر صحفي': 'news', 'تصميم بوستر': 'brush' };
+// display-only labels; stored values stay unchanged
+const COVL = { 'فيديو ريلز': 'فيديو قصير', 'تصميم بوستر': 'ملصق إعلاني' };
 const covChip = c => `<span>${ico(COVI[c] || 'star', 15)}${esc(c)}</span>`;
 const LOGO = () => meta.logo || '/logo.png';
 
@@ -91,7 +93,7 @@ async function home() {
   <a class="tile" href="#/voice"><div class="ic">${ico('voice')}</div><b>صوت الطالب</b><span>استفسار أو اقتراح أو شكوى بدون كشف هويتك، وتتابعها برقم التذكرة.</span></a>
   <a class="tile" href="#/faq"><div class="ic">${ico('chat')}</div><b>أنت تسأل والهيئة تجيب</b><span>أرشيف الأسئلة وردود الهيئة الطلابية.</span></a>
   <a class="tile" href="#/calendar"><div class="ic">${ico('cal')}</div><b>رزنامة الفعاليات</b><span>اعرف ما يجري وأضفه لتقويم هاتفك.</span></a>
-  ${covOK() ? `<a class="tile" href="#/request"><div class="ic">${ico('cam')}</div><b>طلب تغطية إعلامية</b><span>للكليات والنوادي: تصوير، ريلز، خبر، بوستر.</span></a>` : ''}</div>
+  ${covOK() ? `<a class="tile" href="#/request"><div class="ic">${ico('cam')}</div><b>طلب تغطية إعلامية</b><span>للكليات والنوادي: تصوير، فيديو قصير، خبر، ملصق إعلاني.</span></a>` : ''}</div>
   <p class="tg" style="margin-top:18px"><a href="#" id="inst">تثبيت التطبيق على الهاتف</a></p>`, '#/');
   document.querySelectorAll('.pulse b').forEach(b => countUp(b, +b.dataset.n));
   if (nx) { const tm = $('#tm'); const u = () => { let s = Math.max(0, Math.floor((new Date(nx.start_time) - Date.now()) / 1000)); const v = [s % 60, Math.floor(s / 60) % 60, Math.floor(s / 3600) % 24, Math.floor(s / 86400)]; tm.querySelectorAll('b').forEach((b, i) => b.textContent = v[i]); }; u(); tick = setInterval(() => { if (!$('#tm')) return clearInterval(tick); u(); }, 1000); }
@@ -126,7 +128,7 @@ async function request() {
     body = `<div class="alert72"><b>72</b><span>ساعة على الأقل بين تقديم الطلب وموعد الفعالية. الطلبات الأقرب لا تُقبل.</span></div>
   <form class="card" id="f"><label>اسم الفعالية</label><input name="event_name" required maxlength="150"><div class="row"><div><label>الجهة المنظمة</label><input name="organizer_name" required></div><div><label>هاتف المسؤول</label><input name="organizer_phone" type="tel" dir="ltr" required></div></div>
   <div class="row"><div><label>موعد الفعالية</label><input type="datetime-local" name="event_date" min="${min}" required></div><div><label>المكان</label><input name="location"></div></div>
-  <div id="warn" class="tg"></div><label>نوع التغطية</label><div class="chk">${meta.coverage.map(c => `<label><input type="checkbox" name="cov" value="${esc(c)}">${ico(COVI[c] || 'star', 16)} ${esc(c)}</label>`).join('')}</div>
+  <div id="warn" class="tg"></div><label>نوع التغطية</label><div class="chk">${meta.coverage.map(c => `<label><input type="checkbox" name="cov" value="${esc(c)}">${ico(COVI[c] || 'star', 16)} ${esc(COVL[c] || c)}</label>`).join('')}</div>
   <label>ملاحظات</label><textarea name="notes" maxlength="1000" style="min-height:80px"></textarea><input class="hp" name="website" tabindex="-1" autocomplete="off"><div id="m"></div><button class="btn" style="margin-top:14px">إرسال الطلب</button></form>`;
   } else { const mine = await api('/api/requests/mine'); body = mine.map(r => `<div class="card"><b>${esc(r.event_name)}</b> <span class="badge ${r.approval_status}">${RST[r.approval_status]}</span> <span class="tg" dir="ltr">${esc(r.tracking)}</span><div class="meta">${fmtD(r.event_date)} ${fmtT(r.event_date)}</div></div>`).join('') || '<div class="empty">لم تقدّم أي طلب بعد.</div>'; }
   shell(`<h1>التغطية الإعلامية</h1><p class="sub">${esc(cur().full_name)} · ${ROLE[cur().role]} · <a href="#" id="lo">خروج</a> · <a href="#" id="pw2">تغيير كلمة المرور</a><br>تابع التغطيات وقدّم طلباتك.</p>${tabs}${body}`, '#/request');
