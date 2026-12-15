@@ -8,7 +8,7 @@
   const msg = (t, kind, retry) => {
     const m = $('#msg'); m.className = 'msg on ' + kind;
     m.textContent = t;
-    if (retry) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn o'; b.textContent = 'حاول مرة تانية'; b.style.marginTop = '10px'; b.onclick = () => { m.className = 'msg'; m.textContent = ''; $('#sendBtn').disabled = false; $('#sendBtn').click(); }; m.appendChild(document.createElement('div')).appendChild(b); }
+    if (retry) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn o'; b.textContent = 'حاول مرة أخرى'; b.style.marginTop = '10px'; b.onclick = () => { m.className = 'msg'; m.textContent = ''; $('#sendBtn').disabled = false; $('#sendBtn').click(); }; m.appendChild(document.createElement('div')).appendChild(b); }
   };
   const hide = () => { $('#msg').className = 'msg'; };
 
@@ -19,7 +19,7 @@
       gallery = await r.json();
     } catch (e) {
       $('#title').textContent = 'الرابط غير صحيح';
-      $('#sub').textContent = 'تأكد من الرابط اللي وصلك من الهيئة الطلابية.';
+      $('#sub').textContent = 'تأكد من الرابط الذي وصلك من الهيئة الطلابية.';
       $('#upCard').style.display = 'none';
       return;
     }
@@ -28,7 +28,7 @@
     $('#sub').textContent = [gallery.subtitle, gallery.date].filter(Boolean).join(' · ');
     if (gallery.logo) $('#lg').src = gallery.logo;
     if (!gallery.open) {
-      $('#upCard').innerHTML = '<h2>الرفع مقفول</h2><p class="hint" style="margin:0">هذه الفعالية ما بتقبل صور جديدة حالياً.</p>';
+      $('#upCard').innerHTML = '<h2>الرفع مقفول</h2><p class="hint" style="margin:0">هذه الفعالية لا تقبل صوراً جديدة حالياً.</p>';
     }
   }
 
@@ -122,8 +122,8 @@
     hide();
     const add = [...e.target.files].filter(f => /^(image|video)\//.test(f.type));
     e.target.value = '';
-    if (!add.length) return msg('الملفات المختارة مش صور ولا مقاطع.', 'err');
-    if (files.length + add.length > MAXFILES) return msg('الحد ' + MAXFILES + ' ملفات بالمرة الوحدة.', 'err');
+    if (!add.length) return msg('الملفات المختارة ليست صوراً ولا مقاطع.', 'err');
+    if (files.length + add.length > MAXFILES) return msg('الحد ' + MAXFILES + ' ملفات في المرة الواحدة.', 'err');
     for (const f of add) files.push({ file: f, preview: URL.createObjectURL(f) });
     drawThumbs();
   };
@@ -133,29 +133,29 @@
     URL.revokeObjectURL(files[+i].preview); files.splice(+i, 1); drawThumbs();
   };
   $('#nm').oninput = () => { if (files.length) hide(); };
-  window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = 'الرفع لسا شغال — إذا سكّرت الصفحة بتضيع الملفات'; return e.returnValue; } });
+  window.addEventListener('beforeunload', e => { if (busy) { e.preventDefault(); e.returnValue = 'الرفع ما زال جارياً — إذا أغلقت الصفحة ستضيع الملفات'; return e.returnValue; } });
 
   $('#sendBtn').onclick = async () => {
     if (busy) return;
     const name = $('#nm').value.trim();
-    if (name.length < 2) return msg('اكتب اسمك أول.', 'err');
-    if (!$('#ok').checked) return msg('لازم توافق على الجملة فوق قبل الإرسال.', 'err');
+    if (name.length < 2) return msg('اكتب اسمك أولاً.', 'err');
+    if (!$('#ok').checked) return msg('يجب الموافقة على العبارة أعلاه قبل الإرسال.', 'err');
     if (!files.length) return msg('اختر صورة على الأقل.', 'err');
     busy = true; $('#sendBtn').disabled = true; $('#pickBtn').disabled = true;
     let done = 0, failed = 0, lastErr = '';
     for (let i = 0; i < files.length; i++) {
-      msg(`عم نرفع الصورة ${i + 1} من ${files.length}…`, 'work');
+      msg(`جارٍ رفع الصورة ${i + 1} من ${files.length}…`, 'work');
       try {
         const f = files[i].file;
         if (/^video\//.test(f.type)) {
           const meta = await vidMeta(f);
-          if (!meta) throw new Error('ما قدرنا نقرأ المقطع');
+          if (!meta) throw new Error('تعذّرت قراءة المقطع');
           if (meta.dur > 65) throw new Error('المقطع أطول من دقيقة');
           let blob = f, ct = f.type || 'video/mp4';
           if (f.size > 40e6) {
-            msg(`عم نضغط المقطع ${i + 1} من ${files.length}… (بياخد وقت قد طول المقطع)`, 'work');
+            msg(`جارٍ ضغط المقطع ${i + 1} من ${files.length}… (قد يستغرق وقتاً بطول المقطع)`, 'work');
             const re = await shrinkVideo(f, 60, 1920);
-            if (!re || re.size > 40e6) throw new Error('المقطع كبير — صوّره بجودة أقل أو أقصر');
+            if (!re || re.size > 40e6) throw new Error('المقطع كبير — صوّره بجودة أقل أو بمدة أقصر');
             blob = re; ct = re.type || 'video/webm';
           }
           const r = await fetch(`/api/gal/e/${slug}/upload?name=${encodeURIComponent(name)}&dur=${(meta.dur || 0).toFixed(1)}`, { method: 'POST', headers: { 'content-type': ct }, body: blob });
@@ -167,13 +167,13 @@
         } else {
           let full = f, ct = f.type || 'image/jpeg';
           if (isHeic(f)) {
-            msg(`عم نحوّل صورة الآيفون ${i + 1} من ${files.length}…`, 'work');
+            msg(`جارٍ تحويل صورة الآيفون ${i + 1} من ${files.length}…`, 'work');
             const conv = await heicToJpeg(f);
-            if (!conv) throw new Error('صيغة صورة الآيفون (HEIC) ما بتنقرأ على هالمتصفح — حوّلها لـJPEG أو افتح الرابط من سفاري');
+            if (!conv) throw new Error('صيغة صورة الآيفون (HEIC) غير مدعومة في هذا المتصفح — حوّلها إلى JPEG أو افتح الرابط من سفاري');
             full = conv; ct = 'image/jpeg';
           }
           if (full.size > 8e6) {
-            msg(`عم نضغط الصورة ${i + 1} من ${files.length}…`, 'work');
+            msg(`جارٍ ضغط الصورة ${i + 1} من ${files.length}…`, 'work');
             const c2 = await shrink(f, 2600, 0.9);
             if (!c2 || c2.size > 8e6) throw new Error('الصورة أكبر من 8 ميجا');
             full = c2; ct = 'image/jpeg';
@@ -190,7 +190,7 @@
       } catch (e) {
         failed++;
         const m = String(e && e.message || '');
-        lastErr = /Failed to fetch|NetworkError|load failed/i.test(m) ? 'الإنترنت انقطع — الملف ما انرفع' : (/413|too large|أكبر/i.test(m) ? 'الملف أكبر من المسموح' : (m || 'فشل الرفع'));
+        lastErr = /Failed to fetch|NetworkError|load failed/i.test(m) ? 'انقطع الاتصال — لم يُرفع الملف' : (/413|too large|أكبر/i.test(m) ? 'الملف أكبر من المسموح' : (m || 'فشل الرفع'));
         console.log('upload failed', m);
       }
     }
@@ -201,7 +201,7 @@
     } else if (done && failed) {
       msg(`تم إرسال ${done}، وفشلت ${failed}${lastErr ? ' — ' + lastErr : ''}.`, 'work', true);
     } else {
-      msg(lastErr || 'ما انرفع ولا ملف.', 'err', true);
+      msg(lastErr || 'لم يُرفع أي ملف.', 'err', true);
       $('#sendBtn').disabled = false;
     }
   };
