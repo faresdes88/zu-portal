@@ -178,7 +178,7 @@ function wReports() {
 
 // ---- student AI chat (grounded in the portal's own FAQ, events and rules) ----
 async function askPage() {
-  shell(`<h1><span class="aib">✦</span> اسأل الهيئة</h1><p class="sub">بتلاقي هون الجواب الرسمي إذا كان منشور. وإذا سؤالك جديد، بيروح مباشرة للهيئة الطلابية وبينشر جوابها هون بعد ما ترد — ما في جواب آلي ولا تخمين. لا تكتب اسمك أو رقمك.</p>
+  shell(`<h1><span class="aib">✦</span> اسأل الهيئة</h1><p class="sub">تجد هنا الجواب الرسمي إذا كان منشوراً. وإذا كان سؤالك جديداً، يُرسَل مباشرة إلى الهيئة الطلابية ويُنشر جوابها هنا بعد الرد — لا يوجد جواب آلي ولا تخمين. لا تكتب اسمك أو رقمك.</p>
   <div class="chips qs2" style="margin:0 0 12px">${['كيف أتابع رسالتي؟', 'كيف أطلب تغطية لفعالية؟', 'هل رسائلي سرية؟', 'كيف أحصل على كشف علامات؟'].map(x => `<span>${x}</span>`).join('')}</div>
   <div id="cl"></div><div class="row" style="margin-top:12px"><input id="cq" placeholder="اكتب سؤالك..." maxlength="500"><button class="btn sm" id="cb" style="flex:0">إرسال</button></div>`, '#/ask');
   const log = $('#cl'), add = h => { log.insertAdjacentHTML('beforeend', h); window.scrollTo(0, document.body.scrollHeight); };
