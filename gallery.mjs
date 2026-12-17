@@ -79,7 +79,7 @@ export function makeGallery(X) {
     if (local) return true;
     if (bucketState === true) return true;
     try {
-      const bbody = JSON.stringify({ id: BUCKET, name: BUCKET, public: true, file_size_limit: MAX_VIDEO, allowed_mime_types: MIMES });
+      const bbody = JSON.stringify({ id: BUCKET, name: BUCKET, public: false, file_size_limit: MAX_VIDEO, allowed_mime_types: MIMES });
       const r = await fetch(SB + '/storage/v1/bucket', {
         method: 'POST', headers: { ...sh, 'content-type': 'application/json' },
         body: bbody, signal: AbortSignal.timeout(10000)
@@ -97,6 +97,21 @@ export function makeGallery(X) {
   const pubUrl = key => local ? '/api/gal/f/' + key
     : b2on ? (b2 && b2.dl ? b2.dl + '/file/' + encodeURIComponent(b2.bucketName) + '/' + key : 'https://f000.backblazeb2.com/file/' + encodeURIComponent(B2B) + '/' + key)
     : SB + '/storage/v1/object/public/' + BUCKET + '/' + key;
+  // the bucket is private: media is only reachable through short-lived signed links
+  async function sign(key) {
+    if (!key) return null;
+    if (local) return '/api/gal/f/' + key;
+    if (b2on) return pubUrl(key);
+    try {
+      const r = await fetch(SB + '/storage/v1/object/sign/' + BUCKET + '/' + key, {
+        method: 'POST', headers: { ...sh, 'content-type': 'application/json' },
+        body: JSON.stringify({ expiresIn: 3600 }), signal: AbortSignal.timeout(8000)
+      });
+      if (!r.ok) { console.log('[gallery] sign ' + r.status); return null; }
+      const j = await r.json();
+      return j.signedURL ? SB + '/storage/v1' + j.signedURL : null;
+    } catch (e) { console.log('[gallery] sign ' + e.message); return null; }
+  }
   async function put(key, buf, mime) {
     if (b2on) return b2put(key, buf, mime);
     if (local) { fs.writeFileSync(path.join(PHOTOS, key.replace(/\//g, '__')), buf); return true; }
@@ -141,7 +156,7 @@ export function makeGallery(X) {
     for (const x of r) { o[x.status] = (o[x.status] || 0) + x.c; if (x.kind === 'video') o.videos += x.c; o.bytes += x.b; }
     return o;
   };
-  const photoOut = p => ({ id: p.id, url: pubUrl(p.key), thumb: p.thumb_key ? pubUrl(p.thumb_key) : (p.kind === 'video' ? null : pubUrl(p.key)), kind: p.kind || 'photo', dur: p.dur || null, at: p.created_at });
+  const photoOut = async p => ({ id: p.id, url: await sign(p.key), thumb: await sign(p.thumb_key || (p.kind === 'video' ? null : p.key)), kind: p.kind || 'photo', dur: p.dur || null, at: p.created_at });
   const baseUrl = req => 'https://' + (req.headers['x-forwarded-host'] || req.headers.host || '') + '/e/';
   function adminOf(req) {
     const h = headUser(req);
@@ -205,7 +220,7 @@ export function makeGallery(X) {
       const r = db.prepare('INSERT INTO gallery_photos(gallery_id,name,mime,size,status,ip,created_at,kind,dur) VALUES(?,?,?,?,?,?,?,?,?)').run(g.id, name, real, buf.length, st, I, now(), isVid ? 'video' : 'photo', dur);
       const id = +r.lastInsertRowid;
       const ext = real === 'image/png' ? '.png' : real === 'image/webp' ? '.webp' : real === 'video/webm' ? '.webm' : isVid ? '.mp4' : '.jpg';
-      const key = g.slug + '/' + id + ext;
+      const key = g.slug + '/' + crypto.randomBytes(12).toString('hex') + ext;
       if (!(await put(key, buf, real))) { db.prepare('DELETE FROM gallery_photos WHERE id=?').run(id); return send(res, 502, { error: 'تعذر حفظ الصورة، جرّب مرة تانية' }); }
       db.prepare('UPDATE gallery_photos SET key=? WHERE id=?').run(key, id); snapshot();
       return send(res, 200, { ok: true, id });
@@ -353,7 +368,7 @@ export function makeGallery(X) {
       const g = gById(mm[1]); if (!g) return send(res, 404, { error: 'غير موجود' });
       if (m === 'GET') {
         const rows = db.prepare('SELECT * FROM gallery_photos WHERE gallery_id=? ORDER BY id DESC').all(g.id);
-        return send(res, 200, { id: g.id, slug: g.slug, title: g.title, subtitle: g.subtitle, qr_label: g.qr_label || '', date: g.event_date, status: g.status, link: baseUrl(req) + g.slug, counts: counts(g.id), photos: rows.map(r => ({ ...photoOut(r), name: r.name, status: r.status, size: r.size, reviewed_at: r.reviewed_at })) });
+        return send(res, 200, { id: g.id, slug: g.slug, title: g.title, subtitle: g.subtitle, qr_label: g.qr_label || '', date: g.event_date, status: g.status, link: baseUrl(req) + g.slug, counts: counts(g.id), photos: await Promise.all(rows.map(async r => ({ ...(await photoOut(r)), name: r.name, status: r.status, size: r.size, reviewed_at: r.reviewed_at }))) });
       }
       if (m === 'PATCH') {
         const b = await json(req); if (!b) return send(res, 400, {});
@@ -403,7 +418,7 @@ export function makeGallery(X) {
   const crc32 = b => { let c = -1; for (let i = 0; i < b.length; i++) c = crcTable[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ -1) >>> 0; };
   async function bytesOf(key) {
     if (local) { const f = path.join(PHOTOS, key.replace(/\//g, '__')); return fs.existsSync(f) ? fs.readFileSync(f) : null; }
-    try { const r = await fetch(pubUrl(key), { signal: AbortSignal.timeout(60000) }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; } catch { return null; }
+    try { const r = await fetch(SB + '/storage/v1/object/' + BUCKET + '/' + key, { headers: sh, signal: AbortSignal.timeout(60000) }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; } catch { return null; }
   }
   const safeName = s => String(s || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 40) || 'ملف';
   async function sendArchive(res, g) {
