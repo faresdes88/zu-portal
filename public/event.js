@@ -169,7 +169,7 @@
           if (isHeic(f)) {
             msg(`جارٍ تحويل صورة الآيفون ${i + 1} من ${files.length}…`, 'work');
             const conv = await heicToJpeg(f);
-            if (!conv) throw new Error('صيغة صورة الآيفون (HEIC) غير مدعومة في هذا المتصفح — حوّلها إلى JPEG أو افتح الرابط من سفاري');
+            if (!conv) throw new Error('صيغة صورة الآيفون (HEIC) ما بتنفتح بهالمتصفح. افتح نفس الرابط من سفاري وارفعها من هناك. وإذا بدك ترفعها من هون، خلّي الكاميرا تحفظ JPEG: الإعدادات ← الكاميرا ← الصيغ ← «الأكثر توافقاً».');
             full = conv; ct = 'image/jpeg';
           }
           if (full.size > 8e6) {

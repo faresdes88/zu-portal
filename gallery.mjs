@@ -192,7 +192,7 @@ export function makeGallery(X) {
       if (!adm && g.status !== 'open') return send(res, 400, { error: 'الرفع مقفول لهذه الفعالية' });
       const ct = (req.headers['content-type'] || '').split(';')[0].trim();
       const isVid = /^video\//.test(ct);
-      if (!isVid && !/^image\/(jpeg|png|webp)$/.test(ct)) return send(res, 400, { error: 'الصيغة مو مدعومة — صور JPG أو PNG أو WebP. إذا صورتك من الآيفون بصيغة HEIC، حوّلها لـJPEG أو افتح الرابط من سفاري.' });
+      if (!isVid && !/^image\/(jpeg|png|webp)$/.test(ct)) return send(res, 400, { error: 'الصيغة مو مدعومة — صور JPG أو PNG أو WebP. إذا صورتك من الآيفون بصيغة HEIC: افتح الرابط من سفاري، أو خلّي الكاميرا تحفظ JPEG (الإعدادات ← الكاميرا ← الصيغ ← الأكثر توافقاً).' });
       const thumbFor = url.searchParams.get('pid');
       const buf = await readBody(req, isVid ? MAX_VIDEO + 1024 : MAX_BYTES + 1024).catch(() => null);
       if (!buf) return send(res, 413, { error: isVid ? 'المقطع أكبر من 45 ميجا' : 'الصورة أكبر من 8 ميجا' });
